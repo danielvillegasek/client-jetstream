@@ -225,6 +225,24 @@ export const api = {
     return data;
   },
 
+  register(params: { name: string; email: string; password: string }): Promise<void> {
+    return request("/api/auth/register", { method: "POST", body: params, skipRetry: true });
+  },
+
+  async completeSocialLogin(code: string): Promise<LoginResponse> {
+    const data = await request<LoginResponse>("/api/auth/social/complete", {
+      method: "POST",
+      body: { code },
+      skipRetry: true,
+    });
+    setSession(data.token, data.refresh_token);
+    return data;
+  },
+
+  publicSettings(): Promise<Record<string, unknown>> {
+    return request<Record<string, unknown>>("/api/settings/public", { skipRetry: true });
+  },
+
   async logout(): Promise<void> {
     const refreshToken = getRefreshToken();
     clearSession();
