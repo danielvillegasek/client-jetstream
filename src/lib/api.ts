@@ -229,6 +229,18 @@ export const api = {
     return request("/api/auth/register", { method: "POST", body: params, skipRetry: true });
   },
 
+  resendVerification(email: string): Promise<void> {
+    return request("/api/auth/resend-verification-mail", {
+      method: "POST",
+      body: { email },
+      skipRetry: true,
+    });
+  },
+
+  verifyEmail(token: string): Promise<{ verified: boolean; already?: boolean }> {
+    return request(`/api/auth/verify/${encodeURIComponent(token)}`, { skipRetry: true });
+  },
+
   async completeSocialLogin(code: string): Promise<LoginResponse> {
     const data = await request<LoginResponse>("/api/auth/social/complete", {
       method: "POST",
@@ -280,6 +292,20 @@ export const api = {
   }): Promise<DeProject> {
     return request<DeProject>("/api/digital-events/projects", { method: "POST", body });
   },
+
+  plan(): Promise<DePlanLimits> {
+    return request<DePlanLimits>("/api/digital-events/plan");
+  },
+};
+
+export type DePlanLimits = {
+  plan: string;
+  max_projects: number;
+  max_templates: number;
+  max_album_bytes: number;
+  projects_used: number;
+  templates_used: number;
+  unlimited: boolean;
 };
 
 export { clearSession, getAccessToken };

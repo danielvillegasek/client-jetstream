@@ -17,7 +17,7 @@ function loginMessage(error: Error | null): string {
       case "account_blocked":
         return "Tu cuenta está bloqueada.";
       case "account_unverified":
-        return "Verifica tu correo antes de entrar.";
+        return "Verifica tu correo antes de entrar. Revisa tu bandeja o reenvía el enlace.";
       case "account_pending_approval":
         return "Tu cuenta está en revisión.";
       case "too_many_requests":
@@ -46,11 +46,15 @@ export function LoginPage() {
   const [registerDone, setRegisterDone] = useState(false);
   const [registerError, setRegisterError] = useState<string | null>(null);
   const [socialBusy, setSocialBusy] = useState(false);
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendDone, setResendDone] = useState(false);
 
   const socialCode = searchParams.get("social");
   const socialErrorCode = searchParams.get("social_error");
   const googleEnabled = publicSettings.data?.["auth.login_google"] === true;
   const registering = mode === "register";
+  const unverified =
+    loginError instanceof ApiError && loginError.code === "account_unverified";
 
   useEffect(() => {
     if (searchParams.get("mode") === "register") setMode("register");
@@ -77,6 +81,7 @@ export function LoginPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    setResendDone(false);
     if (registering) {
       setRegisterBusy(true);
       setRegisterError(null);
@@ -103,6 +108,19 @@ export function LoginPage() {
     }
   }
 
+  async function onResend() {
+    if (!email.trim()) return;
+    setResendBusy(true);
+    try {
+      await api.resendVerification(email.trim());
+      setResendDone(true);
+    } catch {
+      setResendDone(true);
+    } finally {
+      setResendBusy(false);
+    }
+  }
+
   const alertText =
     registerError ||
     (socialErrorCode ? loginMessage(new ApiError(400, socialErrorCode, "")) : null) ||
@@ -126,8 +144,8 @@ export function LoginPage() {
           {socialBusy
             ? "Completando inicio de sesión…"
             : registering
-              ? "Usa una contraseña de al menos 8 caracteres, con letra y número."
-              : "Accede con tu correo o con Google si está activo."}
+              ? "Te enviaremos un enlace de verificación. Sin verificar no podrás entrar."
+              : "Accede con tu correo verificado o con Google si está activo."}
         </p>
 
         {socialBusy ? (
@@ -137,8 +155,7 @@ export function LoginPage() {
         ) : registerDone ? (
           <div className="mt-8 space-y-4">
             <p className="rounded-xl bg-[var(--color-sage)]/10 px-3 py-3 text-sm text-[var(--color-sage)]">
-              Si el correo es nuevo, te enviamos un enlace de verificación. Revisa tu bandeja e inicia
-              sesión.
+              Cuenta creada con rol cliente. Revisa tu correo y verifica antes de iniciar sesión.
             </p>
             <button
               type="button"
@@ -200,6 +217,21 @@ export function LoginPage() {
               </p>
             ) : null}
 
+            {unverified ? (
+              <button
+                type="button"
+                disabled={resendBusy || !email.trim()}
+                onClick={() => void onResend()}
+                className="w-full rounded-full border border-[var(--color-line)] bg-white px-4 py-2.5 text-sm font-medium disabled:opacity-60"
+              >
+                {resendBusy
+                  ? "Reenviando…"
+                  : resendDone
+                    ? "Enlace reenviado (revisa tu correo)"
+                    : "Reenviar correo de verificación"}
+              </button>
+            ) : null}
+
             <button
               type="submit"
               disabled={isLoggingIn || registerBusy}
@@ -228,6 +260,7 @@ export function LoginPage() {
                 setMode(registering ? "login" : "register");
                 setRegisterDone(false);
                 setRegisterError(null);
+                setResendDone(false);
               }}
             >
               {registering ? "Ya tengo cuenta" : "Crear cuenta"}

@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { AppHomePage } from "@/pages/app-home-page";
 import { LandingPage } from "@/pages/landing-page";
 import { LoginPage } from "@/pages/login-page";
+import { VerifyEmailPage } from "@/pages/verify-email-page";
 
 function PublicOnly({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -32,6 +33,7 @@ export default function App() {
         }
       />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/verify/:token" element={<VerifyEmailPage />} />
       <Route element={<RequireAuth />}>
         <Route path="/app" element={<AppHomePage />} />
       </Route>

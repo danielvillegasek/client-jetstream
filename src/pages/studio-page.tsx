@@ -12,7 +12,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { useAuth } from "@/hooks/use-auth";
-import { api, type DeProject, type DeTemplate } from "@/lib/api";
+import { ApiError, api, type DeProject, type DeTemplate } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type Tab = "events" | "templates";
@@ -100,6 +100,10 @@ export function StudioPage() {
     queryKey: ["de-templates"],
     queryFn: () => api.listTemplates(),
   });
+  const planQuery = useQuery({
+    queryKey: ["de-plan"],
+    queryFn: () => api.plan(),
+  });
 
   const createMutation = useMutation({
     mutationFn: async (template?: DeTemplate) => {
@@ -112,11 +116,22 @@ export function StudioPage() {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["de-projects"] });
+      await queryClient.invalidateQueries({ queryKey: ["de-plan"] });
       setTab("events");
       setCreating(false);
     },
     onError: () => setCreating(false),
   });
+
+  const plan = planQuery.data;
+  const canCreateEvent =
+    !plan || plan.unlimited || plan.max_projects < 0 || plan.projects_used < plan.max_projects;
+  const createError =
+    createMutation.error instanceof ApiError
+      ? createMutation.error.message
+      : createMutation.isError
+        ? "No se pudo crear el evento."
+        : null;
 
   const projects = projectsQuery.data?.rows ?? [];
   const templates = templatesQuery.data?.rows ?? [];
@@ -188,7 +203,12 @@ export function StudioPage() {
           <button
             type="button"
             onClick={startBlank}
-            disabled={creating || createMutation.isPending}
+            disabled={!canCreateEvent || creating || createMutation.isPending}
+            title={
+              canCreateEvent
+                ? "Crear evento"
+                : `Plan ${plan?.plan ?? "free"}: límite de eventos alcanzado`
+            }
             className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-ink)] px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-[var(--color-ink-soft)] disabled:opacity-60"
           >
             <Plus className="size-4" />
@@ -231,6 +251,14 @@ export function StudioPage() {
                 ? "Lienzo abierto al estilo Canva: elige un diseño o crea uno nuevo."
                 : "Galería tipo Stitch — arranca desde una plantilla y personalízala."}
             </p>
+            {plan ? (
+              <p className="mt-2 text-xs text-[var(--color-gold-deep)]">
+                Plan <strong className="font-semibold uppercase">{plan.plan}</strong>
+                {plan.unlimited
+                  ? " · sin límites"
+                  : ` · eventos ${plan.projects_used}/${plan.max_projects < 0 ? "∞" : plan.max_projects} · plantillas ${plan.templates_used}/${plan.max_templates < 0 ? "∞" : plan.max_templates} · álbum ${(plan.max_album_bytes / (1024 * 1024)).toFixed(0)} MB`}
+              </p>
+            ) : null}
           </div>
           <p className="text-xs text-[var(--color-muted)]">
             {tab === "events"
@@ -243,23 +271,35 @@ export function StudioPage() {
           <EventsGrid
             loading={projectsQuery.isLoading}
             error={projectsQuery.isError}
+            errorDetail={
+              projectsQuery.error instanceof ApiError
+                ? projectsQuery.error.message
+                : undefined
+            }
             rows={filteredProjects}
             onCreate={startBlank}
             creating={creating || createMutation.isPending}
+            canCreate={canCreateEvent}
           />
         ) : (
           <TemplatesGrid
             loading={templatesQuery.isLoading}
             error={templatesQuery.isError}
+            errorDetail={
+              templatesQuery.error instanceof ApiError
+                ? templatesQuery.error.message
+                : undefined
+            }
             rows={filteredTemplates}
             onUse={startFromTemplate}
             creating={creating || createMutation.isPending}
+            canCreate={canCreateEvent}
           />
         )}
 
-        {createMutation.isError ? (
+        {createError ? (
           <p className="relative mt-6 rounded-xl bg-[var(--color-coral)]/10 px-4 py-3 text-sm text-[var(--color-coral)]">
-            No se pudo crear el evento. Revisa permisos digital-events en la API.
+            {createError}
           </p>
         ) : null}
       </main>
@@ -298,21 +338,25 @@ function TabButton({
 function EventsGrid({
   loading,
   error,
+  errorDetail,
   rows,
   onCreate,
   creating,
+  canCreate,
 }: {
   loading: boolean;
   error: boolean;
+  errorDetail?: string;
   rows: DeProject[];
   onCreate: () => void;
   creating: boolean;
+  canCreate: boolean;
 }) {
   if (loading) return <GridSkeleton />;
   if (error) {
     return (
       <p className="relative text-sm text-[var(--color-coral)]">
-        No se pudieron cargar los eventos.
+        {errorDetail || "No se pudieron cargar los eventos."}
       </p>
     );
   }
@@ -325,13 +369,15 @@ function EventsGrid({
       <button
         type="button"
         onClick={onCreate}
-        disabled={creating}
+        disabled={!canCreate || creating}
         className="group flex aspect-[3/4] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--color-ink)]/25 bg-white/50 text-[var(--color-ink)] transition hover:border-[var(--color-ink)] hover:bg-white disabled:opacity-60"
       >
         <span className="flex size-10 items-center justify-center rounded-full bg-[var(--color-lime)]">
           <Plus className="size-5" />
         </span>
-        <span className="text-sm font-semibold">Nuevo evento</span>
+        <span className="text-sm font-semibold">
+          {canCreate ? "Nuevo evento" : "Límite del plan"}
+        </span>
       </button>
       {rows.map((p) => (
         <DesignCard
@@ -350,21 +396,25 @@ function EventsGrid({
 function TemplatesGrid({
   loading,
   error,
+  errorDetail,
   rows,
   onUse,
   creating,
+  canCreate,
 }: {
   loading: boolean;
   error: boolean;
+  errorDetail?: string;
   rows: DeTemplate[];
   onUse: (t: DeTemplate) => void;
   creating: boolean;
+  canCreate: boolean;
 }) {
   if (loading) return <GridSkeleton />;
   if (error) {
     return (
       <p className="relative text-sm text-[var(--color-coral)]">
-        No se pudieron cargar las plantillas.
+        {errorDetail || "No se pudieron cargar las plantillas."}
       </p>
     );
   }
@@ -382,7 +432,7 @@ function TemplatesGrid({
           seed={t.pid}
           badge={t.is_active ? "lista" : "off"}
           onClick={() => {
-            if (!creating) onUse(t);
+            if (!creating && canCreate) onUse(t);
           }}
         />
       ))}
