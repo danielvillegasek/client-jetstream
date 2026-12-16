@@ -19,4 +19,7 @@ npm run dev
 | Rama | Contenido |
 |---|---|
 | `main` | Landing + login + home autenticado básico |
-| `master-module-digital-events` | Estudio Canva/Stitch (eventos + plantillas, sin sidebar) |
+| `master-module-digital-events` | Estudio Canva/Stitch en `/app` (eventos + plantillas, **sin sidebar**) |
+
+En esta rama, tras el login abres un lienzo superior (top bar + grid) al estilo
+Canva / Google Stitch: pestañas Eventos / Plantillas, búsqueda y botón Crear.
