@@ -1,96 +1,46 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { motion } from "motion/react";
-import {
-  LayoutTemplate,
-  LogOut,
-  Plus,
-  Search,
-  Sparkles,
-  CalendarDays,
-} from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { motion, AnimatePresence } from "motion/react";
+import { useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 
+import { InviteHtmlPreview } from "@/components/invite-html-preview";
 import { useAuth } from "@/hooks/use-auth";
-import { ApiError, api, type DeProject, type DeTemplate } from "@/lib/api";
+import { ApiError, api, type DePlanLimits, type DeProject, type DeTemplate } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type Tab = "events" | "templates";
+type Tab = "home" | "templates";
 
-function thumbGradient(seed: string): string {
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-  const a = 20 + (h % 40);
-  const b = 180 + ((h >> 3) % 60);
-  return `linear-gradient(145deg, hsl(${a} 55% 42%), hsl(${b} 45% 28%))`;
+const CATEGORIES = [
+  { id: "blank", label: "En blanco", icon: "ri-add-line", tint: "bg-[#1c1917] text-[#f7f1e8]" },
+  { id: "boda", label: "Boda", icon: "ri-hearts-line", tint: "bg-[#e8c4b8] text-[#1c1917]" },
+  { id: "xv", label: "XV años", icon: "ri-sparkling-2-line", tint: "bg-[#b08d57] text-white" },
+  { id: "baby", label: "Baby", icon: "ri-bear-smile-line", tint: "bg-[#d4e0d2] text-[#1c1917]" },
+  { id: "corp", label: "Corp", icon: "ri-building-line", tint: "bg-[#1a2438] text-[#f7f1e8]" },
+  { id: "grad", label: "Graduación", icon: "ri-graduation-cap-line", tint: "bg-[#6b7f6a] text-white" },
+  { id: "cumple", label: "Cumpleaños", icon: "ri-cake-3-line", tint: "bg-[#c45c4a]/20 text-[#c45c4a]" },
+  { id: "album", label: "Álbum", icon: "ri-image-line", tint: "bg-[#f7f1e8] text-[#8a6a3d]" },
+] as const;
+
+function relativeEdit(iso: string): string {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "Reciente";
+  const mins = Math.max(1, Math.round((Date.now() - t) / 60000));
+  if (mins < 60) return `Editado hace ${mins} min`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `Editado hace ${hours} h`;
+  return `Editado hace ${Math.round(hours / 24)} d`;
 }
 
-function DesignCard({
-  title,
-  subtitle,
-  seed,
-  badge,
-  href,
-  onClick,
-}: {
-  title: string;
-  subtitle?: string;
-  seed: string;
-  badge?: string;
-  href?: string;
-  onClick?: () => void;
-}) {
-  const inner = (
-    <>
-      <div
-        className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-[var(--color-line)] shadow-[0_12px_40px_rgba(11,18,32,0.08)] transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_24px_60px_rgba(11,18,32,0.14)]"
-        style={{ background: thumbGradient(seed) }}
-      >
-        <div className="absolute inset-0 canvas-dots opacity-40" />
-        <div className="absolute inset-3 rounded-xl border border-white/15 bg-white/8 p-3 backdrop-blur-[2px]">
-          <div className="h-1.5 w-12 rounded-full bg-[var(--color-lime)]" />
-          <div className="mt-3 space-y-1.5">
-            <div className="h-2 w-[70%] rounded-full bg-white/35" />
-            <div className="h-2 w-[45%] rounded-full bg-white/20" />
-          </div>
-        </div>
-        {badge ? (
-          <span className="absolute top-3 right-3 rounded-full bg-black/35 px-2 py-0.5 text-[10px] font-medium tracking-wide text-white uppercase backdrop-blur">
-            {badge}
-          </span>
-        ) : null}
-      </div>
-      <div className="mt-3 px-0.5">
-        <p className="truncate text-sm font-semibold text-[var(--color-ink)]">{title}</p>
-        {subtitle ? (
-          <p className="truncate text-xs text-[var(--color-muted)]">{subtitle}</p>
-        ) : null}
-      </div>
-    </>
-  );
-
-  const className = "group block text-left";
-  if (href) {
-    return (
-      <a className={className} href={href} target="_blank" rel="noreferrer">
-        {inner}
-      </a>
-    );
-  }
-  return (
-    <button type="button" className={className} onClick={onClick}>
-      {inner}
-    </button>
-  );
-}
-
-/** Canva / Google Stitch–style studio: top chrome only, design grid, no sidebar. */
+/** Studio home — Canva-like open canvas, Jetstream palette (no purple clone). */
 export function StudioPage() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>("events");
+  const [tab, setTab] = useState<Tab>("home");
   const [q, setQ] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [preview, setPreview] = useState<DeTemplate | null>(null);
+  const [showPlans, setShowPlans] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const projectsQuery = useQuery({
     queryKey: ["de-projects"],
@@ -106,118 +56,66 @@ export function StudioPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: async (template?: DeTemplate) => {
+    mutationFn: async (input?: { template?: DeTemplate; name?: string }) => {
       const stamp = Date.now().toString(36);
       return api.createProject({
-        name: template ? `${template.name}` : `Nuevo evento ${stamp}`,
-        template_pid: template?.pid ?? null,
+        name: input?.name || (input?.template ? input.template.name : `Nuevo evento ${stamp}`),
+        template_pid: input?.template?.pid ?? null,
         status: "draft",
       });
     },
-    onSuccess: async () => {
+    onSuccess: async (project) => {
       await queryClient.invalidateQueries({ queryKey: ["de-projects"] });
       await queryClient.invalidateQueries({ queryKey: ["de-plan"] });
-      setTab("events");
-      setCreating(false);
+      setPreview(null);
+      setCreateError(null);
+      void navigate(`/app/design/${project.pid}`);
     },
-    onError: () => setCreating(false),
+    onError: (err) => {
+      setCreateError(err instanceof ApiError ? err.message : "No se pudo crear el evento.");
+      if (err instanceof ApiError && err.code === "forbidden") setShowPlans(true);
+    },
   });
 
   const plan = planQuery.data;
-  const canCreateEvent =
+  const canCreate =
     !plan || plan.unlimited || plan.max_projects < 0 || plan.projects_used < plan.max_projects;
-  const createError =
-    createMutation.error instanceof ApiError
-      ? createMutation.error.message
-      : createMutation.isError
-        ? "No se pudo crear el evento."
-        : null;
-
   const projects = projectsQuery.data?.rows ?? [];
   const templates = templatesQuery.data?.rows ?? [];
 
-  const filteredProjects = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    if (!needle) return projects;
-    return projects.filter(
-      (p) =>
-        p.name.toLowerCase().includes(needle) ||
-        p.slug.toLowerCase().includes(needle) ||
-        p.status.toLowerCase().includes(needle),
-    );
-  }, [projects, q]);
+  const filteredProjects = useMemo(() => filterRows(projects, q), [projects, q]);
+  const filteredTemplates = useMemo(() => filterTemplates(templates, q), [templates, q]);
 
-  const filteredTemplates = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    if (!needle) return templates;
-    return templates.filter(
-      (t) =>
-        t.name.toLowerCase().includes(needle) ||
-        (t.description ?? "").toLowerCase().includes(needle),
-    );
-  }, [templates, q]);
-
-  function startBlank() {
-    setCreating(true);
-    createMutation.mutate(undefined);
-  }
-
-  function startFromTemplate(t: DeTemplate) {
-    setCreating(true);
-    createMutation.mutate(t);
+  function tryCreate(input?: { template?: DeTemplate; name?: string }) {
+    setCreateError(null);
+    if (!canCreate) {
+      setShowPlans(true);
+      return;
+    }
+    createMutation.mutate(input);
   }
 
   return (
-    <div className="min-h-dvh bg-[var(--color-paper)]">
-      <header className="sticky top-0 z-30 border-b border-[var(--color-line)] bg-[var(--color-paper)]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-3 px-4 sm:px-6">
-          <Link to="/" className="font-display shrink-0 text-lg font-extrabold tracking-tight">
+    <div className="min-h-dvh bg-[var(--color-ivory)] text-[var(--color-ink)]">
+      {/* Top chrome — no sidebar */}
+      <header className="sticky top-0 z-40 border-b border-[var(--color-line)] bg-[var(--color-ivory)]/90 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-3 px-4 sm:px-6">
+          <Link to="/app" className="font-display text-xl font-semibold tracking-tight">
             Jetstream
           </Link>
-
-          <div className="mx-auto hidden w-full max-w-md items-center gap-2 rounded-full border border-[var(--color-line)] bg-white px-3 py-1.5 sm:flex">
-            <Search className="size-4 text-[var(--color-muted)]" />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={tab === "events" ? "Buscar eventos…" : "Buscar plantillas…"}
-              className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--color-muted)]"
-            />
-          </div>
-
-          <nav className="ml-auto flex items-center gap-1 rounded-full border border-[var(--color-line)] bg-white p-1 text-sm">
-            <TabButton
-              active={tab === "events"}
-              onClick={() => setTab("events")}
-              icon={<CalendarDays className="size-3.5" />}
-              label="Eventos"
-            />
-            <TabButton
-              active={tab === "templates"}
-              onClick={() => setTab("templates")}
-              icon={<LayoutTemplate className="size-3.5" />}
-              label="Plantillas"
-            />
-          </nav>
-
-          <button
-            type="button"
-            onClick={startBlank}
-            disabled={!canCreateEvent || creating || createMutation.isPending}
-            title={
-              canCreateEvent
-                ? "Crear evento"
-                : `Plan ${plan?.plan ?? "free"}: límite de eventos alcanzado`
-            }
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-ink)] px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-[var(--color-ink-soft)] disabled:opacity-60"
-          >
-            <Plus className="size-4" />
-            <span className="hidden sm:inline">Crear</span>
-          </button>
-
-          <div className="flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-2">
+            {!plan?.unlimited ? (
+              <button
+                type="button"
+                onClick={() => setShowPlans(true)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-ink)] px-3.5 py-2 text-xs font-semibold text-[var(--color-champagne)] transition hover:bg-[var(--color-ink-soft)]"
+              >
+                <i className="ri-vip-crown-2-line text-sm text-[var(--color-gold)]" aria-hidden />
+                Mejorar plan
+              </button>
+            ) : null}
             <div
-              className="flex size-8 items-center justify-center rounded-full bg-[var(--color-ink)] text-xs font-semibold text-[var(--color-lime)]"
+              className="flex size-8 items-center justify-center rounded-full bg-[var(--color-blush)] text-xs font-bold text-[var(--color-ink)]"
               title={user?.email}
             >
               {(user?.name || user?.email || "?").slice(0, 1).toUpperCase()}
@@ -225,97 +123,204 @@ export function StudioPage() {
             <button
               type="button"
               onClick={() => void logout()}
-              className="rounded-full p-2 text-[var(--color-muted)] hover:bg-white hover:text-[var(--color-ink)]"
+              className="rounded-full p-2 text-[var(--color-muted)] hover:bg-white"
               aria-label="Salir"
             >
-              <LogOut className="size-4" />
+              <i className="ri-logout-box-r-line text-lg" />
             </button>
           </div>
         </div>
       </header>
 
-      <main className="relative mx-auto max-w-[1400px] px-4 py-8 sm:px-6">
-        <div className="pointer-events-none absolute inset-0 canvas-dots opacity-50" />
+      {/* Hero — Canva-like but warm Jetstream gradient */}
+      <section className="relative overflow-hidden border-b border-[var(--color-line)]">
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,#f7f1e8_0%,#f3e6dc_45%,#fcf9f4_100%)]" />
+        <div className="pointer-events-none absolute -top-24 left-1/2 h-72 w-[42rem] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(232,196,184,0.55),transparent_70%)]" />
+        <div className="pointer-events-none absolute top-10 right-[12%] h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(176,141,87,0.22),transparent_70%)]" />
 
-        <div className="relative mb-8 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-[0.16em] text-[var(--color-lime-deep)] uppercase">
-              <Sparkles className="size-3.5" />
-              Estudio
-            </p>
-            <h1 className="font-display mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">
-              {tab === "events" ? "Tus eventos" : "Plantillas"}
-            </h1>
-            <p className="mt-1 max-w-xl text-sm text-[var(--color-muted)]">
-              {tab === "events"
-                ? "Lienzo abierto al estilo Canva: elige un diseño o crea uno nuevo."
-                : "Galería tipo Stitch — arranca desde una plantilla y personalízala."}
-            </p>
-            {plan ? (
-              <p className="mt-2 text-xs text-[var(--color-gold-deep)]">
-                Plan <strong className="font-semibold uppercase">{plan.plan}</strong>
-                {plan.unlimited
-                  ? " · sin límites"
-                  : ` · eventos ${plan.projects_used}/${plan.max_projects < 0 ? "∞" : plan.max_projects} · plantillas ${plan.templates_used}/${plan.max_templates < 0 ? "∞" : plan.max_templates} · álbum ${(plan.max_album_bytes / (1024 * 1024)).toFixed(0)} MB`}
-              </p>
-            ) : null}
+        <div className="relative mx-auto max-w-[880px] px-4 pt-10 pb-8 text-center sm:pt-14">
+          <h1 className="font-display text-4xl font-semibold tracking-tight sm:text-5xl">
+            ¿Qué invitaremos hoy?
+          </h1>
+          <div className="mt-5 inline-flex rounded-full border border-[var(--color-line)] bg-white/80 p-1 text-sm shadow-sm backdrop-blur">
+            <TabPill active={tab === "home"} onClick={() => setTab("home")} label="Inicio" />
+            <TabPill
+              active={tab === "templates"}
+              onClick={() => setTab("templates")}
+              label="Plantillas"
+            />
           </div>
-          <p className="text-xs text-[var(--color-muted)]">
-            {tab === "events"
-              ? `${filteredProjects.length} diseño${filteredProjects.length === 1 ? "" : "s"}`
-              : `${filteredTemplates.length} plantilla${filteredTemplates.length === 1 ? "" : "s"}`}
-          </p>
+          <div className="mx-auto mt-5 flex w-full max-w-xl items-center gap-2 rounded-full border border-[var(--color-line)] bg-white px-4 py-3 shadow-[0_10px_40px_rgba(28,25,23,0.06)]">
+            <i className="ri-search-line text-lg text-[var(--color-muted)]" aria-hidden />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Busca eventos, plantillas o estilos…"
+              className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--color-muted)]"
+            />
+          </div>
+
+          {plan ? (
+            <p className="mt-4 text-xs text-[var(--color-muted)]">
+              Plan <span className="font-semibold text-[var(--color-gold-deep)] uppercase">{plan.plan}</span>
+              {plan.unlimited
+                ? " · sin límites"
+                : ` · ${plan.projects_used}/${plan.max_projects < 0 ? "∞" : plan.max_projects} eventos · álbum ${(plan.max_album_bytes / (1024 * 1024)).toFixed(0)} MB`}
+            </p>
+          ) : null}
+        </div>
+      </section>
+
+      <main className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6">
+        {/* Category launcher */}
+        <div className="flex gap-4 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => {
+                if (c.id === "blank") tryCreate({ name: "Evento en blanco" });
+                else setTab("templates");
+              }}
+              className="flex w-[76px] shrink-0 flex-col items-center gap-2"
+            >
+              <span
+                className={cn(
+                  "flex size-14 items-center justify-center rounded-2xl text-xl shadow-sm transition hover:-translate-y-0.5",
+                  c.tint,
+                )}
+              >
+                <i className={c.icon} aria-hidden />
+              </span>
+              <span className="text-center text-[11px] font-medium text-[var(--color-muted)]">
+                {c.label}
+              </span>
+            </button>
+          ))}
         </div>
 
-        {tab === "events" ? (
-          <EventsGrid
-            loading={projectsQuery.isLoading}
-            error={projectsQuery.isError}
-            errorDetail={
-              projectsQuery.error instanceof ApiError
-                ? projectsQuery.error.message
-                : undefined
-            }
-            rows={filteredProjects}
-            onCreate={startBlank}
-            creating={creating || createMutation.isPending}
-            canCreate={canCreateEvent}
-          />
+        {tab === "home" ? (
+          <section className="mt-10">
+            <SectionHead
+              title="Seguir diseñando"
+              actionLabel="Ver todo"
+              onAction={() => setTab("templates")}
+            />
+            {projectsQuery.isLoading ? (
+              <GridSkeleton />
+            ) : projectsQuery.isError ? (
+              <ErrorNote
+                text={
+                  projectsQuery.error instanceof ApiError
+                    ? projectsQuery.error.message
+                    : "No se pudieron cargar tus eventos."
+                }
+              />
+            ) : (
+              <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                <CreateTile
+                  disabled={!canCreate || createMutation.isPending}
+                  onClick={() => tryCreate({ name: "Nuevo evento" })}
+                  label={canCreate ? "Crear evento" : "Límite del plan"}
+                />
+                {filteredProjects.map((p) => (
+                  <ProjectCard
+                    key={p.pid}
+                    project={p}
+                    onOpen={() => void navigate(`/app/design/${p.pid}`)}
+                  />
+                ))}
+              </div>
+            )}
+
+            <SectionHead title="Plantillas para empezar" className="mt-12" />
+            <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              {(filteredTemplates.slice(0, 8) || []).map((t) => (
+                <TemplateCard key={t.pid} template={t} onOpen={() => setPreview(t)} />
+              ))}
+            </div>
+          </section>
         ) : (
-          <TemplatesGrid
-            loading={templatesQuery.isLoading}
-            error={templatesQuery.isError}
-            errorDetail={
-              templatesQuery.error instanceof ApiError
-                ? templatesQuery.error.message
-                : undefined
-            }
-            rows={filteredTemplates}
-            onUse={startFromTemplate}
-            creating={creating || createMutation.isPending}
-            canCreate={canCreateEvent}
-          />
+          <section className="mt-10">
+            <SectionHead title="Explora plantillas" />
+            {templatesQuery.isLoading ? (
+              <GridSkeleton />
+            ) : templatesQuery.isError ? (
+              <ErrorNote
+                text={
+                  templatesQuery.error instanceof ApiError
+                    ? templatesQuery.error.message
+                    : "No se pudieron cargar las plantillas."
+                }
+              />
+            ) : (
+              <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                {filteredTemplates.map((t) => (
+                  <TemplateCard key={t.pid} template={t} onOpen={() => setPreview(t)} />
+                ))}
+              </div>
+            )}
+          </section>
         )}
 
         {createError ? (
-          <p className="relative mt-6 rounded-xl bg-[var(--color-coral)]/10 px-4 py-3 text-sm text-[var(--color-coral)]">
+          <p className="mt-6 rounded-2xl bg-[var(--color-coral)]/10 px-4 py-3 text-sm text-[var(--color-coral)]">
             {createError}
           </p>
         ) : null}
       </main>
+
+      <AnimatePresence>
+        {preview ? (
+          <TemplatePreviewModal
+            template={preview}
+            similar={templates.filter((t) => t.pid !== preview.pid).slice(0, 6)}
+            busy={createMutation.isPending}
+            canCreate={canCreate}
+            onClose={() => setPreview(null)}
+            onUse={() => tryCreate({ template: preview })}
+            onPickSimilar={setPreview}
+          />
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showPlans && plan ? (
+          <PlansModal plan={plan} onClose={() => setShowPlans(false)} />
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }
 
-function TabButton({
+function filterRows(rows: DeProject[], q: string) {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return rows;
+  return rows.filter(
+    (p) =>
+      p.name.toLowerCase().includes(needle) ||
+      p.slug.toLowerCase().includes(needle) ||
+      p.status.toLowerCase().includes(needle),
+  );
+}
+
+function filterTemplates(rows: DeTemplate[], q: string) {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return rows;
+  return rows.filter(
+    (t) =>
+      t.name.toLowerCase().includes(needle) ||
+      (t.description ?? "").toLowerCase().includes(needle),
+  );
+}
+
+function TabPill({
   active,
   onClick,
-  icon,
   label,
 }: {
   active: boolean;
   onClick: () => void;
-  icon: ReactNode;
   label: string;
 }) {
   return (
@@ -323,132 +328,308 @@ function TabButton({
       type="button"
       onClick={onClick}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 transition",
+        "rounded-full px-4 py-1.5 transition",
         active
-          ? "bg-[var(--color-ink)] text-white"
+          ? "bg-[var(--color-ink)] text-[var(--color-champagne)]"
           : "text-[var(--color-muted)] hover:text-[var(--color-ink)]",
       )}
     >
-      {icon}
       {label}
     </button>
   );
 }
 
-function EventsGrid({
-  loading,
-  error,
-  errorDetail,
-  rows,
-  onCreate,
-  creating,
-  canCreate,
+function SectionHead({
+  title,
+  actionLabel,
+  onAction,
+  className,
 }: {
-  loading: boolean;
-  error: boolean;
-  errorDetail?: string;
-  rows: DeProject[];
-  onCreate: () => void;
-  creating: boolean;
-  canCreate: boolean;
+  title: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  className?: string;
 }) {
-  if (loading) return <GridSkeleton />;
-  if (error) {
-    return (
-      <p className="relative text-sm text-[var(--color-coral)]">
-        {errorDetail || "No se pudieron cargar los eventos."}
-      </p>
-    );
-  }
+  return (
+    <div className={cn("flex items-end justify-between gap-3", className)}>
+      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+      {actionLabel && onAction ? (
+        <button
+          type="button"
+          onClick={onAction}
+          className="text-sm font-medium text-[var(--color-gold-deep)] hover:underline"
+        >
+          {actionLabel}
+        </button>
+      ) : null}
+    </div>
+  );
+}
 
+function CreateTile({
+  onClick,
+  disabled,
+  label,
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="group flex aspect-[3/4] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--color-ink)]/20 bg-white/70 transition hover:border-[var(--color-gold)] hover:bg-white disabled:opacity-50"
+    >
+      <span className="flex size-11 items-center justify-center rounded-full bg-[var(--color-ink)] text-[var(--color-champagne)]">
+        <i className="ri-add-line text-xl" aria-hidden />
+      </span>
+      <span className="text-sm font-semibold">{label}</span>
+    </button>
+  );
+}
+
+function ProjectCard({ project, onOpen }: { project: DeProject; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="group text-left">
+      <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-[var(--color-line)] shadow-[0_12px_36px_rgba(28,25,23,0.06)] transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_20px_50px_rgba(28,25,23,0.12)]">
+        <InviteHtmlPreview
+          html={project.html}
+          css={project.css}
+          document={project.document}
+          thumbnailMediaPid={project.thumbnail_media_pid}
+          updatedAt={project.updated_at}
+          title={project.name}
+          className="absolute inset-0"
+          scale={0.26}
+        />
+        <span className="absolute top-2 right-2 rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-medium tracking-wide text-white uppercase backdrop-blur">
+          {project.status}
+        </span>
+      </div>
+      <p className="mt-2 truncate text-sm font-semibold">{project.name}</p>
+      <p className="truncate text-xs text-[var(--color-muted)]">
+        Evento · {relativeEdit(project.updated_at)}
+      </p>
+    </button>
+  );
+}
+
+function TemplateCard({
+  template,
+  onOpen,
+}: {
+  template: DeTemplate;
+  onOpen: () => void;
+}) {
+  return (
+    <button type="button" onClick={onOpen} className="group text-left">
+      <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-[var(--color-line)] shadow-[0_12px_36px_rgba(28,25,23,0.06)] transition duration-300 group-hover:-translate-y-1">
+        <InviteHtmlPreview
+          html={template.html}
+          css={template.css}
+          document={template.document}
+          thumbnailMediaPid={template.thumbnail_media_pid}
+          updatedAt={template.updated_at}
+          title={template.name}
+          className="absolute inset-0"
+          scale={0.26}
+        />
+      </div>
+      <p className="mt-2 truncate text-sm font-semibold">{template.name}</p>
+      <p className="truncate text-xs text-[var(--color-muted)]">
+        {template.description || "Plantilla"}
+      </p>
+    </button>
+  );
+}
+
+function TemplatePreviewModal({
+  template,
+  similar,
+  busy,
+  canCreate,
+  onClose,
+  onUse,
+  onPickSimilar,
+}: {
+  template: DeTemplate;
+  similar: DeTemplate[];
+  busy: boolean;
+  canCreate: boolean;
+  onClose: () => void;
+  onUse: () => void;
+  onPickSimilar: (t: DeTemplate) => void;
+}) {
   return (
     <motion.div
-      layout
-      className="relative grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/45 p-4 backdrop-blur-sm"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      onClick={onClose}
     >
-      <button
-        type="button"
-        onClick={onCreate}
-        disabled={!canCreate || creating}
-        className="group flex aspect-[3/4] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--color-ink)]/25 bg-white/50 text-[var(--color-ink)] transition hover:border-[var(--color-ink)] hover:bg-white disabled:opacity-60"
+      <motion.div
+        initial={{ opacity: 0, y: 16, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 10, scale: 0.98 }}
+        className="relative max-h-[90dvh] w-full max-w-4xl overflow-auto rounded-[1.5rem] bg-white shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
       >
-        <span className="flex size-10 items-center justify-center rounded-full bg-[var(--color-lime)]">
-          <Plus className="size-5" />
-        </span>
-        <span className="text-sm font-semibold">
-          {canCreate ? "Nuevo evento" : "Límite del plan"}
-        </span>
-      </button>
-      {rows.map((p) => (
-        <DesignCard
-          key={p.pid}
-          title={p.name}
-          subtitle={`${p.status} · ${p.slug}`}
-          seed={p.pid}
-          badge={p.status}
-          href={p.public_path || `/e/${p.slug}`}
-        />
-      ))}
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute top-3 right-3 z-10 flex size-9 items-center justify-center rounded-full bg-[var(--color-champagne)] text-[var(--color-ink)]"
+          aria-label="Cerrar"
+        >
+          <i className="ri-close-line text-xl" />
+        </button>
+        <div className="grid gap-0 md:grid-cols-[1.15fr_0.85fr]">
+          <div className="relative min-h-[320px] bg-[var(--color-champagne)] md:min-h-[440px]">
+            <div className="mx-auto flex h-full max-w-[280px] items-center justify-center p-6">
+              <div className="relative aspect-[9/16] w-full overflow-hidden rounded-[1.4rem] border border-[var(--color-line)] shadow-[0_24px_60px_rgba(28,25,23,0.18)]">
+                <InviteHtmlPreview
+                  html={template.html}
+                  css={template.css}
+                  document={template.document}
+                  thumbnailMediaPid={template.thumbnail_media_pid}
+                  updatedAt={template.updated_at}
+                  title={template.name}
+                  className="absolute inset-0"
+                  scale={0.42}
+                />
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-col p-6 sm:p-8">
+            <h3 className="font-display text-3xl font-semibold tracking-tight">{template.name}</h3>
+            <p className="mt-2 text-sm text-[var(--color-muted)]">
+              {template.description || "Plantilla de invitación digital · personalizable"}
+            </p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onUse}
+              className="mt-6 inline-flex items-center justify-center gap-2 rounded-full bg-[var(--color-ink)] px-4 py-3 text-sm font-semibold text-[var(--color-champagne)] disabled:opacity-60"
+            >
+              {busy ? <i className="ri-loader-4-line animate-spin" /> : <i className="ri-magic-line" />}
+              {canCreate ? "Personalizar plantilla" : "Mejorar plan para usar"}
+            </button>
+            <div className="mt-8">
+              <p className="text-sm font-semibold">Más contenido similar</p>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {similar.map((t) => (
+                  <button
+                    key={t.pid}
+                    type="button"
+                    onClick={() => onPickSimilar(t)}
+                    className="relative aspect-square overflow-hidden rounded-xl border border-[var(--color-line)]"
+                    title={t.name}
+                  >
+                    <InviteHtmlPreview
+                      html={t.html}
+                      css={t.css}
+                      document={t.document}
+                      thumbnailMediaPid={t.thumbnail_media_pid}
+                      updatedAt={t.updated_at}
+                      title={t.name}
+                      className="absolute inset-0"
+                      scale={0.18}
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </motion.div>
     </motion.div>
   );
 }
 
-function TemplatesGrid({
-  loading,
-  error,
-  errorDetail,
-  rows,
-  onUse,
-  creating,
-  canCreate,
-}: {
-  loading: boolean;
-  error: boolean;
-  errorDetail?: string;
-  rows: DeTemplate[];
-  onUse: (t: DeTemplate) => void;
-  creating: boolean;
-  canCreate: boolean;
-}) {
-  if (loading) return <GridSkeleton />;
-  if (error) {
-    return (
-      <p className="relative text-sm text-[var(--color-coral)]">
-        {errorDetail || "No se pudieron cargar las plantillas."}
-      </p>
-    );
-  }
-
+function PlansModal({ plan, onClose }: { plan: DePlanLimits; onClose: () => void }) {
   return (
     <motion.div
-      layout
-      className="relative grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/45 p-4 backdrop-blur-sm"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      onClick={onClose}
     >
-      {rows.map((t) => (
-        <DesignCard
-          key={t.pid}
-          title={t.name}
-          subtitle={t.description || "Plantilla"}
-          seed={t.pid}
-          badge={t.is_active ? "lista" : "off"}
-          onClick={() => {
-            if (!creating && canCreate) onUse(t);
-          }}
-        />
-      ))}
+      <motion.div
+        initial={{ opacity: 0, y: 18, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 12 }}
+        className="grid w-full max-w-3xl overflow-hidden rounded-[1.5rem] bg-white shadow-2xl md:grid-cols-2"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="p-7 sm:p-8">
+          <p className="text-xs font-medium tracking-[0.18em] text-[var(--color-gold-deep)] uppercase">
+            Planes Jetstream
+          </p>
+          <h3 className="font-display mt-2 text-3xl font-semibold tracking-tight">
+            Desbloquea más eventos
+          </h3>
+          <ul className="mt-5 space-y-2.5 text-sm text-[var(--color-ink-soft)]">
+            {[
+              "Más de 1 evento activo",
+              "Plantillas propias ilimitadas",
+              "Más espacio en álbum de fotos",
+              "Prioridad en soporte",
+            ].map((item) => (
+              <li key={item} className="flex items-start gap-2">
+                <i className="ri-checkbox-circle-fill mt-0.5 text-[var(--color-gold)]" aria-hidden />
+                {item}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-6 rounded-2xl border border-[var(--color-line)] bg-[var(--color-champagne)]/60 p-4 text-sm">
+            <p className="font-semibold">Ahora: {plan.plan}</p>
+            <p className="mt-1 text-[var(--color-muted)]">
+              {plan.projects_used}/{plan.max_projects < 0 ? "∞" : plan.max_projects} eventos · álbum{" "}
+              {(plan.max_album_bytes / (1024 * 1024)).toFixed(0)} MB
+            </p>
+          </div>
+          <button
+            type="button"
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-ink)] px-4 py-3 text-sm font-semibold text-[var(--color-champagne)]"
+            onClick={onClose}
+          >
+            <i className="ri-vip-crown-2-line text-[var(--color-gold)]" aria-hidden />
+            Entendido — seguir en free
+          </button>
+        </div>
+        <div className="relative hidden min-h-[320px] bg-[linear-gradient(160deg,#1c1917_0%,#3f2e24_45%,#8a6a3d_100%)] md:block">
+          <div className="absolute inset-0 opacity-40 canvas-dots" />
+          <div className="relative flex h-full flex-col items-center justify-center gap-4 p-8 text-center text-[var(--color-champagne)]">
+            <span className="flex size-16 items-center justify-center rounded-full bg-[var(--color-gold)]/30 text-3xl text-[var(--color-gold)]">
+              <i className="ri-vip-crown-2-fill" aria-hidden />
+            </span>
+            <p className="font-display text-2xl font-semibold">Pro para tu fecha</p>
+            <p className="max-w-[16rem] text-sm text-white/70">
+              Misma experiencia de estudio, con más cupo cuando lo necesites.
+            </p>
+          </div>
+        </div>
+      </motion.div>
     </motion.div>
   );
 }
 
 function GridSkeleton() {
   return (
-    <div className="relative grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+    <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
       {Array.from({ length: 8 }).map((_, i) => (
         <div key={i} className="animate-pulse">
           <div className="aspect-[3/4] rounded-2xl bg-[var(--color-ink)]/8" />
-          <div className="mt-3 h-3 w-2/3 rounded bg-[var(--color-ink)]/8" />
+          <div className="mt-2 h-3 w-2/3 rounded bg-[var(--color-ink)]/8" />
         </div>
       ))}
     </div>
   );
+}
+
+function ErrorNote({ text }: { text: string }) {
+  return <p className="mt-4 text-sm text-[var(--color-coral)]">{text}</p>;
 }

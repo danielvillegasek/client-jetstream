@@ -4,6 +4,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { RequireAuth } from "@/components/require-auth";
 import { useAuth } from "@/hooks/use-auth";
 import { AppHomePage } from "@/pages/app-home-page";
+import { DesignEditorPage } from "@/pages/design-editor-page";
 import { LandingPage } from "@/pages/landing-page";
 import { LoginPage } from "@/pages/login-page";
 import { VerifyEmailPage } from "@/pages/verify-email-page";
@@ -36,6 +37,7 @@ export default function App() {
       <Route path="/verify/:token" element={<VerifyEmailPage />} />
       <Route element={<RequireAuth />}>
         <Route path="/app" element={<AppHomePage />} />
+        <Route path="/app/design/:pid" element={<DesignEditorPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

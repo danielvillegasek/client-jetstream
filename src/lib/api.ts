@@ -55,17 +55,47 @@ export type TableIndex<T> = {
   order: "asc" | "desc";
 };
 
+import type {
+  DeAlbum,
+  DeAlbumPhoto,
+  DeAlbumUpdateInput,
+  DeFormField,
+  DeGuest,
+  DeGuestCreateInput,
+  DeGuestUpdateInput,
+  DeInviteComposeInput,
+  DeInviteComposeResult,
+  DeProjectUpdateInput,
+  DeSeatingLayout,
+  DeSeatingPlan,
+} from "@/lib/de/types";
+
 export type DeProject = {
   pid: string;
   name: string;
   slug: string;
+  mode?: string;
   status: string;
+  active_from?: string | null;
+  active_to?: string | null;
+  max_capacity?: number;
+  capacity_assigned?: number;
+  capacity_confirmed?: number;
+  capacity_remaining?: number | null;
   template_pid: string | null;
   public_path?: string;
   spa_path?: string;
+  created_at?: string;
   updated_at: string;
   html?: string;
   css?: string;
+  document?: unknown;
+  rsvp_mode?: string;
+  whatsapp_phone?: string | null;
+  whatsapp_message?: string | null;
+  invite_message?: string | null;
+  form_fields?: DeFormField[];
+  thumbnail_media_pid?: string | null;
 };
 
 export type DeTemplate = {
@@ -77,6 +107,9 @@ export type DeTemplate = {
   updated_at: string;
   html?: string;
   css?: string;
+  document?: unknown;
+  params_schema?: unknown;
+  thumbnail_media_pid?: string | null;
 };
 
 function getAccessToken(): string | null {
@@ -168,6 +201,32 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       response.status,
       (envelope.code as AppCode) || "internal_error",
       envelope.message || response.statusText || "Request failed",
+      envelope.details,
+    );
+  }
+  return envelope.data as T;
+}
+
+async function uploadMultipart<T>(path: string, file: File, skipRetry = false): Promise<T> {
+  const body = new FormData();
+  body.append("file", file);
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: {
+      ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
+    },
+    body,
+  });
+  if (response.status === 401 && !skipRetry) {
+    const token = await requestRefresh();
+    if (token) return uploadMultipart<T>(path, file, true);
+  }
+  const envelope = await readEnvelope<T>(response);
+  if (!response.ok || !envelope.ok) {
+    throw new ApiError(
+      response.status,
+      (envelope.code as AppCode) || "internal_error",
+      envelope.message || response.statusText || "Upload failed",
       envelope.details,
     );
   }
@@ -280,8 +339,16 @@ export const api = {
     return requestTable<DeProject>("/api/digital-events/projects?page=1&per_page=48");
   },
 
+  getProject(pid: string): Promise<DeProject> {
+    return request<DeProject>(`/api/digital-events/projects/${encodeURIComponent(pid)}`);
+  },
+
   listTemplates(): Promise<TableIndex<DeTemplate>> {
     return requestTable<DeTemplate>("/api/digital-events/templates?page=1&per_page=48");
+  },
+
+  getTemplate(pid: string): Promise<DeTemplate> {
+    return request<DeTemplate>(`/api/digital-events/templates/${encodeURIComponent(pid)}`);
   },
 
   createProject(body: {
@@ -293,10 +360,126 @@ export const api = {
     return request<DeProject>("/api/digital-events/projects", { method: "POST", body });
   },
 
+  updateProject(pid: string, body: DeProjectUpdateInput): Promise<DeProject> {
+    return request<DeProject>(`/api/digital-events/projects/${encodeURIComponent(pid)}`, {
+      method: "PATCH",
+      body,
+    });
+  },
+
+  composeInvite(body: DeInviteComposeInput): Promise<DeInviteComposeResult> {
+    return request<DeInviteComposeResult>("/api/digital-events/compose-invite", {
+      method: "POST",
+      body,
+    });
+  },
+
+  listGuests(projectPid: string): Promise<TableIndex<DeGuest>> {
+    return requestTable<DeGuest>(
+      `/api/digital-events/projects/${encodeURIComponent(projectPid)}/guests?page=1&per_page=100`,
+    );
+  },
+
+  createGuest(projectPid: string, body: DeGuestCreateInput): Promise<DeGuest> {
+    return request<DeGuest>(
+      `/api/digital-events/projects/${encodeURIComponent(projectPid)}/guests`,
+      { method: "POST", body },
+    );
+  },
+
+  updateGuest(projectPid: string, pid: string, body: DeGuestUpdateInput): Promise<DeGuest> {
+    return request<DeGuest>(
+      `/api/digital-events/projects/${encodeURIComponent(projectPid)}/guests/${encodeURIComponent(pid)}`,
+      { method: "PATCH", body },
+    );
+  },
+
+  deleteGuest(projectPid: string, pid: string): Promise<void> {
+    return request<void>(
+      `/api/digital-events/projects/${encodeURIComponent(projectPid)}/guests/${encodeURIComponent(pid)}`,
+      { method: "DELETE" },
+    );
+  },
+
+  sendGuest(projectPid: string, pid: string, channel: "whatsapp" | "email"): Promise<DeGuest> {
+    return request<DeGuest>(
+      `/api/digital-events/projects/${encodeURIComponent(projectPid)}/guests/${encodeURIComponent(pid)}/send`,
+      { method: "POST", body: { channel } },
+    );
+  },
+
+  getAlbum(projectPid: string): Promise<DeAlbum> {
+    return request<DeAlbum>(`/api/digital-events/projects/${encodeURIComponent(projectPid)}/album`);
+  },
+
+  updateAlbum(projectPid: string, body: DeAlbumUpdateInput): Promise<DeAlbum> {
+    return request<DeAlbum>(
+      `/api/digital-events/projects/${encodeURIComponent(projectPid)}/album`,
+      { method: "PATCH", body },
+    );
+  },
+
+  listAlbumPhotos(projectPid: string): Promise<TableIndex<DeAlbumPhoto>> {
+    return requestTable<DeAlbumPhoto>(
+      `/api/digital-events/projects/${encodeURIComponent(projectPid)}/album/photos?page=1&per_page=60`,
+    );
+  },
+
+  deleteAlbumPhoto(projectPid: string, photoPid: string): Promise<void> {
+    return request<void>(
+      `/api/digital-events/projects/${encodeURIComponent(projectPid)}/album/photos/${encodeURIComponent(photoPid)}`,
+      { method: "DELETE" },
+    );
+  },
+
+  getSeating(projectPid: string): Promise<DeSeatingPlan> {
+    return request<DeSeatingPlan>(
+      `/api/digital-events/projects/${encodeURIComponent(projectPid)}/seating`,
+    );
+  },
+
+  updateSeating(projectPid: string, layout: DeSeatingLayout): Promise<DeSeatingPlan> {
+    return request<DeSeatingPlan>(
+      `/api/digital-events/projects/${encodeURIComponent(projectPid)}/seating`,
+      { method: "PATCH", body: { layout } },
+    );
+  },
+
   plan(): Promise<DePlanLimits> {
     return request<DePlanLimits>("/api/digital-events/plan");
   },
+
+  listMedia(params: { page?: number; per_page?: number; mime?: string } = {}): Promise<
+    TableIndex<MediaItem>
+  > {
+    const q = new URLSearchParams();
+    q.set("page", String(params.page ?? 1));
+    q.set("per_page", String(params.per_page ?? 24));
+    if (params.mime) q.set("mime", params.mime);
+    return requestTable<MediaItem>(`/api/media?${q.toString()}`);
+  },
+
+  uploadMedia(file: File): Promise<MediaItem> {
+    return uploadMultipart<MediaItem>("/api/media", file);
+  },
 };
+
+export type MediaItem = {
+  pid: string;
+  filename: string;
+  mime_type: string;
+  size_bytes: number;
+  url: string;
+  width?: number | null;
+  height?: number | null;
+};
+
+/** Absolute media URL for iframe/srcdoc embeds. */
+export function absoluteMediaUrl(pid: string, size: "thumb" | "medium" | "original" = "original"): string {
+  const path = `/media/${encodeURIComponent(pid)}?size=${size}`;
+  if (typeof window === "undefined") return path;
+  return new URL(path, window.location.origin).href;
+}
 
 export type DePlanLimits = {
   plan: string;
