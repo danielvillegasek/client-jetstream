@@ -68,6 +68,7 @@ type ScreenSettingsPanelProps = {
   screen: InviteScreen | null;
   role: "cover" | "content";
   syncKey: string;
+  onRoleChange?: (role: "cover" | "content") => void;
   onLiveChange: (settings: InviteScreenSettings) => void;
   rsvpMode: string;
   confirmLabel: string;
@@ -91,6 +92,7 @@ export function ScreenSettingsPanel({
   screen,
   role,
   syncKey,
+  onRoleChange,
   onLiveChange,
   rsvpMode,
   confirmLabel,
@@ -165,6 +167,33 @@ export function ScreenSettingsPanel({
           </button>
         ) : null}
       </div>
+
+      {onRoleChange ? (
+        <div className="shrink-0 border-b border-[var(--color-line)] px-3 py-2">
+          <div className="inline-flex w-full rounded-full bg-white p-0.5 border border-[var(--color-line)]">
+            {(
+              [
+                ["cover", "Portada"],
+                ["content", "Contenido"],
+              ] as const
+            ).map(([r, lbl]) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => onRoleChange(r)}
+                className={cn(
+                  "flex-1 rounded-full px-3 py-1.5 text-[11px] font-semibold transition",
+                  role === r
+                    ? "bg-[var(--color-ink)] text-[var(--color-champagne)]"
+                    : "text-[var(--color-muted)] hover:text-[var(--color-ink)]",
+                )}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3 text-xs">
         {screen ? (

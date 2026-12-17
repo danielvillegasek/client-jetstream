@@ -6,58 +6,252 @@ export type InviteComponentDef = {
   label: string;
   hint: string;
   group: "ornamento" | "fecha" | "contenido" | "media" | "accion";
+  /** Canva-style browse categories (an element can appear in one primary category). */
+  category?: ElementCategoryId;
+  section?: string;
   defaults?: Partial<Pick<InviteBlock, "bind" | "props">>;
 };
 
+/** Top-level Elementos browse tiles (Canva-like). */
+export type ElementCategoryId =
+  | "formas"
+  | "marcos"
+  | "graficos"
+  | "animaciones"
+  | "fotos"
+  | "audio"
+  | "graficas"
+  | "texto"
+  | "fechas"
+  | "acciones"
+  | "contenido";
+
+export type ElementCategoryMeta = {
+  id: ElementCategoryId;
+  label: string;
+  hint: string;
+  icon: string;
+  tint: string;
+};
+
+export const ELEMENT_CATEGORIES: ElementCategoryMeta[] = [
+  {
+    id: "formas",
+    label: "Formas",
+    hint: "Espacios, contenedores y bandas",
+    icon: "ri-shape-line",
+    tint: "from-[#5b8def] to-[#3d6fd8]",
+  },
+  {
+    id: "marcos",
+    label: "Marcos",
+    hint: "Óvalo, barroco, ticket",
+    icon: "ri-checkbox-blank-circle-line",
+    tint: "from-[#34c759] to-[#1f9d45]",
+  },
+  {
+    id: "graficos",
+    label: "Elementos gráficos",
+    hint: "Sobres, grecas, marcas",
+    icon: "ri-sparkling-2-line",
+    tint: "from-[#ff9f0a] to-[#e67e00]",
+  },
+  {
+    id: "animaciones",
+    label: "Animaciones",
+    hint: "Contador y aperturas",
+    icon: "ri-emotion-laugh-line",
+    tint: "from-[#30d158] to-[#1aad3f]",
+  },
+  {
+    id: "fotos",
+    label: "Fotos",
+    hint: "Imágenes, galería, mascota",
+    icon: "ri-image-line",
+    tint: "from-[#64d2ff] to-[#2a9fd6]",
+  },
+  {
+    id: "audio",
+    label: "Audio",
+    hint: "Reproductores de música",
+    icon: "ri-music-2-line",
+    tint: "from-[#ff453a] to-[#d70015]",
+  },
+  {
+    id: "graficas",
+    label: "Gráficas",
+    hint: "Contador y calendario",
+    icon: "ri-line-chart-line",
+    tint: "from-[#bf5af2] to-[#8944c6]",
+  },
+  {
+    id: "texto",
+    label: "Texto",
+    hint: "Títulos y párrafos",
+    icon: "ri-text",
+    tint: "from-[#7c5cbf] to-[#5b3d9e]",
+  },
+  {
+    id: "fechas",
+    label: "Fechas",
+    hint: "Fecha, pipes, calendario",
+    icon: "ri-calendar-line",
+    tint: "from-[#ffd60a] to-[#c9a000]",
+  },
+  {
+    id: "acciones",
+    label: "Acciones",
+    hint: "RSVP, sello, mapa",
+    icon: "ri-cursor-line",
+    tint: "from-[#ff375f] to-[#c41e3a]",
+  },
+  {
+    id: "contenido",
+    label: "Contenido",
+    hint: "Agenda, padrinos, regalos",
+    icon: "ri-file-list-3-line",
+    tint: "from-[#ac8e68] to-[#8a6a3d]",
+  },
+];
+
 /** Palette for the Components inspector — click adds a block to the active screen. */
 export const INVITE_COMPONENT_CATALOG: InviteComponentDef[] = [
+  // —— Marcos (texto ornamental) ——
   {
     id: "frame-oval",
     type: "frame",
-    label: "Marco óvalo",
-    hint: "Nombre / título en marco ornamental",
+    label: "Óvalo clásico",
+    hint: "Nombre en óvalo suave",
     group: "ornamento",
+    section: "Formas básicas",
     defaults: { bind: "honoreeName", props: { variant: "oval", kickerBind: "title" } },
+  },
+  {
+    id: "frame-circle",
+    type: "frame",
+    label: "Círculo",
+    hint: "Marco circular con doble borde",
+    group: "ornamento",
+    section: "Formas básicas",
+    defaults: { bind: "honoreeName", props: { variant: "circle", kickerBind: "title" } },
+  },
+  {
+    id: "frame-soft",
+    type: "frame",
+    label: "Suave redondeado",
+    hint: "Rectángulo con esquinas grandes",
+    group: "ornamento",
+    section: "Formas básicas",
+    defaults: { bind: "honoreeName", props: { variant: "soft", kickerBind: "title" } },
   },
   {
     id: "frame-baroque",
     type: "frame",
-    label: "Marco barroco",
-    hint: "Marco con esquinas doradas",
+    label: "Barroco",
+    hint: "Esquinas doradas ornamentales",
     group: "ornamento",
+    section: "Ornamentales",
     defaults: { bind: "honoreeName", props: { variant: "baroque", kickerBind: "title" } },
+  },
+  {
+    id: "frame-crest",
+    type: "frame",
+    label: "Escudo",
+    hint: "Marco tipo crest / medallón",
+    group: "ornamento",
+    section: "Ornamentales",
+    defaults: { bind: "honoreeName", props: { variant: "crest", kickerBind: "title" } },
+  },
+  {
+    id: "frame-ribbon",
+    type: "frame",
+    label: "Cinta",
+    hint: "Banner con extremos en cinta",
+    group: "ornamento",
+    section: "Ornamentales",
+    defaults: { bind: "honoreeName", props: { variant: "ribbon", kickerBind: "title" } },
   },
   {
     id: "frame-ticket",
     type: "frame",
-    label: "Marco ticket",
-    hint: "Tarjeta tipo boleto",
+    label: "Ticket",
+    hint: "Tarjeta tipo boleto perforado",
     group: "ornamento",
+    section: "Película y foto",
     defaults: { bind: "honoreeName", props: { variant: "ticket", kickerBind: "title" } },
   },
   {
+    id: "frame-double",
+    type: "frame",
+    label: "Doble línea",
+    hint: "Marco editorial de dos trazos",
+    group: "ornamento",
+    section: "Formas básicas",
+    defaults: { bind: "honoreeName", props: { variant: "double", kickerBind: "title" } },
+  },
+  // —— Grecas / divisores ——
+  {
     id: "greca-flourish",
     type: "greca",
-    label: "Greca floritura",
-    hint: "Divisor ornamental",
+    label: "Floritura",
+    hint: "Divisor con joya central",
     group: "ornamento",
+    section: "Divisores y grecas",
     defaults: { props: { variant: "flourish" } },
   },
   {
     id: "greca-line",
     type: "greca",
-    label: "Greca línea",
-    hint: "Línea con diamante central",
+    label: "Línea diamante",
+    hint: "Línea con diamante",
     group: "ornamento",
+    section: "Divisores y grecas",
     defaults: { props: { variant: "line" } },
   },
   {
     id: "greca-lace",
     type: "greca",
-    label: "Greca encaje",
+    label: "Encaje",
     hint: "Borde tipo encaje",
     group: "ornamento",
+    section: "Divisores y grecas",
     defaults: { props: { variant: "lace" } },
+  },
+  {
+    id: "greca-dots",
+    type: "greca",
+    label: "Puntos",
+    hint: "Cadena de puntos elegantes",
+    group: "ornamento",
+    section: "Divisores y grecas",
+    defaults: { props: { variant: "dots" } },
+  },
+  {
+    id: "greca-wave",
+    type: "greca",
+    label: "Onda",
+    hint: "Divisor ondulado suave",
+    group: "ornamento",
+    section: "Divisores y grecas",
+    defaults: { props: { variant: "wave" } },
+  },
+  {
+    id: "greca-leaves",
+    type: "greca",
+    label: "Hojas",
+    hint: "Divisor botánico",
+    group: "ornamento",
+    section: "Divisores y grecas",
+    defaults: { props: { variant: "leaves" } },
+  },
+  {
+    id: "greca-double",
+    type: "greca",
+    label: "Doble trazo",
+    hint: "Dos líneas paralelas",
+    group: "ornamento",
+    section: "Divisores y grecas",
+    defaults: { props: { variant: "double" } },
   },
   {
     id: "date-elegant",
@@ -98,6 +292,33 @@ export const INVITE_COMPONENT_CATALOG: InviteComponentDef[] = [
     hint: "30 | 11 | 25",
     group: "fecha",
     defaults: { props: { variant: "pipes" } },
+  },
+  {
+    id: "date-board",
+    type: "date",
+    label: "Fecha board",
+    hint: "Tarjeta con día grande",
+    group: "fecha",
+    section: "Estilos de fecha",
+    defaults: { props: { variant: "board" } },
+  },
+  {
+    id: "date-strip",
+    type: "date",
+    label: "Fecha franja",
+    hint: "Banda horizontal",
+    group: "fecha",
+    section: "Estilos de fecha",
+    defaults: { props: { variant: "strip" } },
+  },
+  {
+    id: "date-bubble",
+    type: "date",
+    label: "Fecha cómic",
+    hint: "Bocadillo estilo cómic",
+    group: "fecha",
+    section: "Estilos de fecha",
+    defaults: { props: { variant: "bubble" } },
   },
   {
     id: "calendar",
@@ -223,10 +444,91 @@ export const INVITE_COMPONENT_CATALOG: InviteComponentDef[] = [
   {
     id: "image",
     type: "image",
-    label: "Imagen",
-    hint: "Foto / hero (sobre)",
+    label: "Foto rectangular",
+    hint: "Foto clásica con borde",
     group: "media",
+    section: "Formas básicas",
     defaults: { bind: "images.hero", props: { variant: "photo" } },
+  },
+  {
+    id: "image-rounded",
+    type: "image",
+    label: "Foto redondeada",
+    hint: "Esquinas suaves",
+    group: "media",
+    category: "marcos",
+    section: "Formas básicas",
+    defaults: { bind: "images.hero", props: { variant: "rounded" } },
+  },
+  {
+    id: "image-card",
+    type: "image",
+    label: "Foto circular",
+    hint: "Máscara redonda",
+    group: "media",
+    category: "marcos",
+    section: "Formas básicas",
+    defaults: { bind: "images.hero", props: { variant: "card" } },
+  },
+  {
+    id: "image-hex",
+    type: "image",
+    label: "Foto hexágono",
+    hint: "Máscara hexagonal",
+    group: "media",
+    category: "marcos",
+    section: "Formas básicas",
+    defaults: { bind: "images.hero", props: { variant: "hex" } },
+  },
+  {
+    id: "image-polaroid",
+    type: "image",
+    label: "Polaroid",
+    hint: "Marco instantáneo con margen inferior",
+    group: "media",
+    category: "marcos",
+    section: "Película y foto",
+    defaults: { bind: "images.hero", props: { variant: "polaroid" } },
+  },
+  {
+    id: "image-film",
+    type: "image",
+    label: "Tira de película",
+    hint: "Marco tipo film strip",
+    group: "media",
+    category: "marcos",
+    section: "Película y foto",
+    defaults: { bind: "images.hero", props: { variant: "film" } },
+  },
+  {
+    id: "image-phone",
+    type: "image",
+    label: "Smartphone",
+    hint: "Marco dispositivo móvil",
+    group: "media",
+    category: "marcos",
+    section: "Dispositivos",
+    defaults: { bind: "images.hero", props: { variant: "phone" } },
+  },
+  {
+    id: "image-arch",
+    type: "image",
+    label: "Arco floral",
+    hint: "Máscara arco + flores",
+    group: "media",
+    category: "marcos",
+    section: "Orgánicos",
+    defaults: { bind: "images.hero", props: { variant: "arch" } },
+  },
+  {
+    id: "image-blob",
+    type: "image",
+    label: "Mancha orgánica",
+    hint: "Máscara blob irregular",
+    group: "media",
+    category: "marcos",
+    section: "Orgánicos",
+    defaults: { bind: "images.hero", props: { variant: "blob" } },
   },
   {
     id: "image-bleed",
@@ -234,23 +536,8 @@ export const INVITE_COMPONENT_CATALOG: InviteComponentDef[] = [
     label: "Foto full-bleed",
     hint: "Portada a pantalla completa",
     group: "media",
+    section: "Portada full-bleed",
     defaults: { bind: "images.hero", props: { variant: "fullBleed" } },
-  },
-  {
-    id: "image-arch",
-    type: "image",
-    label: "Foto arco",
-    hint: "Máscara arco + flores",
-    group: "media",
-    defaults: { bind: "images.hero", props: { variant: "arch" } },
-  },
-  {
-    id: "image-card",
-    type: "image",
-    label: "Foto circular",
-    hint: "Avatar en carta",
-    group: "media",
-    defaults: { bind: "images.hero", props: { variant: "card" } },
   },
   {
     id: "player-pill",
@@ -356,6 +643,126 @@ export const COMPONENT_GROUP_LABEL: Record<InviteComponentDef["group"], string> 
   media: "Media",
   accion: "Acción",
 };
+
+/** Map catalog entry → Canva-style category. */
+export function resolveElementCategory(def: InviteComponentDef): ElementCategoryId {
+  if (def.category) return def.category;
+  switch (def.type) {
+    case "frame":
+      return "marcos";
+    case "greca":
+    case "envelopeArt":
+    case "xvMark":
+    case "eventMark":
+    case "ageMark":
+      return "graficos";
+    case "spacer":
+    case "container":
+    case "html":
+      return "formas";
+    case "image":
+    case "gallery":
+    case "mascot":
+      return "fotos";
+    case "player":
+      return "audio";
+    case "countdown":
+      return "animaciones";
+    case "calendar":
+      return "graficas";
+    case "heading":
+    case "text":
+      return "texto";
+    case "date":
+    case "dateBadge":
+      return "fechas";
+    case "button":
+    case "seal":
+    case "map":
+    case "portalOpen":
+      return "acciones";
+    case "schedule":
+    case "padrinos":
+    case "dress":
+    case "gift":
+      return "contenido";
+    default:
+      return "graficos";
+  }
+}
+
+/** Horizontal section title inside a category. */
+export function resolveElementSection(def: InviteComponentDef): string {
+  if (def.section) return def.section;
+  const variant =
+    typeof def.defaults?.props?.variant === "string" ? def.defaults.props.variant : "";
+  switch (def.type) {
+    case "frame":
+      if (variant === "ticket") return "Película y foto";
+      if (variant === "baroque" || variant === "crest" || variant === "ribbon") return "Ornamentales";
+      return "Formas básicas";
+    case "greca":
+      return "Divisores y grecas";
+    case "envelopeArt":
+      return "Sobres";
+    case "xvMark":
+    case "eventMark":
+    case "ageMark":
+      return "Marcas tipográficas";
+    case "container":
+      return variant.startsWith("comic") ? "Bandas cómic" : "Contenedores";
+    case "spacer":
+      return "Espaciado";
+    case "html":
+      return "Avanzado";
+    case "image":
+      if (variant === "fullBleed") return "Portada full-bleed";
+      if (variant === "arch" || variant === "blob") return "Orgánicos";
+      if (variant === "polaroid" || variant === "film") return "Película y foto";
+      if (variant === "phone") return "Dispositivos";
+      if (variant === "card" || variant === "rounded" || variant === "hex" || variant === "photo") {
+        return "Formas básicas";
+      }
+      return "Fotos";
+    case "gallery":
+      return "Galerías";
+    case "mascot":
+      return "Personajes";
+    case "player":
+      return "Reproductores";
+    case "countdown":
+      return "Cuenta regresiva";
+    case "calendar":
+      return "Calendarios";
+    case "heading":
+      return "Títulos";
+    case "text":
+      return "Párrafos";
+    case "date":
+    case "dateBadge":
+      return "Estilos de fecha";
+    case "button":
+      return "Confirmación";
+    case "seal":
+    case "portalOpen":
+      return "Apertura de invitación";
+    case "map":
+      return "Ubicación";
+    case "schedule":
+      return "Agenda";
+    case "padrinos":
+      return "Personas";
+    case "dress":
+    case "gift":
+      return "Detalles del evento";
+    default:
+      return "Otros";
+  }
+}
+
+export function elementsInCategory(category: ElementCategoryId): InviteComponentDef[] {
+  return INVITE_COMPONENT_CATALOG.filter((d) => resolveElementCategory(d) === category);
+}
 
 /** Build a new InviteBlock from a catalog entry. */
 export function blockFromComponent(def: InviteComponentDef, id: string): InviteBlock {

@@ -12,6 +12,8 @@ export type DeElementStyle = {
   fontSize?: string;
   fontWeight?: string;
   fontFamily?: string;
+  fontStyle?: string;
+  textDecoration?: string;
   borderRadius?: string;
   padding?: string;
   /** Relative spacing to nudge block up/down without absolute px. */

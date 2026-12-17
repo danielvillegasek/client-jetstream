@@ -133,7 +133,7 @@ export function LandingPage() {
           className="absolute inset-0 h-full w-full object-cover"
           fetchPriority="high"
         />
-        <div className="absolute inset-0 bg-[linear-gradient(105deg,rgba(28,25,23,0.82)_0%,rgba(28,25,23,0.55)_48%,rgba(28,25,23,0.25)_100%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(105deg,rgba(61,47,92,0.82)_0%,rgba(61,47,92,0.55)_48%,rgba(61,47,92,0.25)_100%)]" />
         <div className="grain absolute inset-0 opacity-25 mix-blend-soft-light" />
 
         <div className="relative z-10 mx-auto flex min-h-[min(92dvh,880px)] max-w-6xl flex-col justify-end px-5 pb-16 pt-28 text-white sm:justify-center sm:pb-24">
@@ -235,7 +235,7 @@ export function LandingPage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-40px" }}
               transition={{ delay: i * 0.04 }}
-              className="group overflow-hidden rounded-[1.25rem] border border-[var(--color-line)] bg-white shadow-[0_18px_50px_rgba(28,25,23,0.06)]"
+              className="group overflow-hidden rounded-[1.25rem] border border-[var(--color-line)] bg-white shadow-[0_18px_50px_rgba(61,47,92,0.06)]"
             >
               <div className="relative aspect-[4/5] overflow-hidden">
                 <img

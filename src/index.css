@@ -5,20 +5,21 @@
 @theme inline {
   --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Cormorant Garamond", ui-serif, Georgia, serif;
-  --color-ink: #1c1917;
-  --color-ink-soft: #292524;
-  --color-champagne: #f7f1e8;
-  --color-ivory: #fcf9f4;
-  --color-paper: #fcf9f4;
-  --color-blush: #e8c4b8;
-  --color-gold: #b08d57;
-  --color-gold-deep: #8a6a3d;
-  --color-lime: #b08d57;
-  --color-lime-deep: #8a6a3d;
-  --color-sage: #6b7f6a;
-  --color-muted: #78716c;
-  --color-line: rgb(28 25 23 / 0.1);
-  --color-coral: #c45c4a;
+  /* UI chrome: blanco + púrpura (referencia sidebar lavanda) */
+  --color-ink: #3d2f5c;
+  --color-ink-soft: #4f3f72;
+  --color-champagne: #f3f0f8;
+  --color-ivory: #f8f6fc;
+  --color-paper: #ffffff;
+  --color-blush: #e8dff5;
+  --color-gold: #7c5cbf;
+  --color-gold-deep: #5b3d9e;
+  --color-lime: #7c5cbf;
+  --color-lime-deep: #5b3d9e;
+  --color-sage: #8b7aad;
+  --color-muted: #7a7190;
+  --color-line: rgb(61 47 92 / 0.12);
+  --color-coral: #c45c8a;
   --radius-xl: 1.25rem;
 }
 
@@ -70,7 +71,7 @@
 }
 
 @utility canvas-dots {
-  background-image: radial-gradient(rgb(28 25 23 / 0.08) 1px, transparent 1px);
+  background-image: radial-gradient(rgb(61 47 92 / 0.1) 1px, transparent 1px);
   background-size: 22px 22px;
 }
 

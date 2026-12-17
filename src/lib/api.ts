@@ -344,7 +344,7 @@ export const api = {
   },
 
   listTemplates(): Promise<TableIndex<DeTemplate>> {
-    return requestTable<DeTemplate>("/api/digital-events/templates?page=1&per_page=48");
+    return requestTable<DeTemplate>("/api/digital-events/templates?page=1&per_page=100");
   },
 
   getTemplate(pid: string): Promise<DeTemplate> {

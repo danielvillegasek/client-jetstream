@@ -89,6 +89,8 @@ type BlockInspectorPanelProps = {
   onWhatsappPhone: (v: string) => void;
   onWhatsappMessage: (v: string) => void;
   onFormFields: (v: DeFormField[]) => void;
+  /** Opens Canva-style left “Reemplazar” panel for image/hero/mascot blocks. */
+  onOpenReplace?: () => void;
   onClose: () => void;
 };
 
@@ -118,6 +120,7 @@ export function BlockInspectorPanel({
   onWhatsappPhone,
   onWhatsappMessage,
   onFormFields,
+  onOpenReplace,
   onClose,
 }: BlockInspectorPanelProps) {
   const title = block
@@ -127,6 +130,13 @@ export function BlockInspectorPanel({
       : "Bloque";
 
   const style: DeElementStyle = block?.style ?? {};
+  const canReplaceImage =
+    Boolean(onOpenReplace) &&
+    (kind === "hero" ||
+      block?.type === "image" ||
+      block?.type === "mascot" ||
+      block?.type === "envelopeArt" ||
+      block?.type === "portalOpen");
 
   function patchStyle(partial: Partial<DeElementStyle>) {
     if (!block) return;
@@ -215,6 +225,16 @@ export function BlockInspectorPanel({
                 </>
               )}
             </button>
+            {canReplaceImage ? (
+              <button
+                type="button"
+                onClick={onOpenReplace}
+                className="inline-flex items-center gap-1 rounded-md bg-[var(--color-gold)] px-2 py-1 text-[11px] font-bold text-white hover:brightness-95"
+              >
+                <i className="ri-image-edit-line" />
+                Reemplazar
+              </button>
+            ) : null}
           </div>
           {onRemove ? (
             <button
@@ -525,6 +545,16 @@ export function BlockInspectorPanel({
           </div>
         ) : kind === "hero" || block?.type === "image" || block?.type === "mascot" ? (
           <div className="space-y-3">
+            {onOpenReplace ? (
+              <button
+                type="button"
+                onClick={onOpenReplace}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[var(--color-gold)] text-sm font-bold text-white shadow-sm hover:brightness-95"
+              >
+                <i className="ri-image-edit-line text-base" />
+                Reemplazar imagen
+              </button>
+            ) : null}
             {block?.type === "image" ? (
               <Field label="Estilo de marco">
                 <select
@@ -1554,7 +1584,7 @@ function ColorInput({
   value: string;
   onChange: (v: string) => void;
 }) {
-  const hex = /^#[0-9A-Fa-f]{6}$/.test(value) ? value : "#1c1917";
+  const hex = /^#[0-9A-Fa-f]{6}$/.test(value) ? value : "#3d2f5c";
   return (
     <label className="block space-y-1">
       <span className="text-[var(--color-muted)]">{label}</span>
@@ -1568,7 +1598,7 @@ function ColorInput({
         <input
           className={`${inputCls} min-w-0 flex-1 font-mono`}
           value={value}
-          placeholder="#1c1917"
+          placeholder="#3d2f5c"
           onChange={(e) => onChange(e.target.value)}
         />
       </div>

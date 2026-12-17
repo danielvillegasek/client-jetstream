@@ -1,21 +1,17 @@
-import { GripVertical, Plus, Search } from "lucide-react";
+import { ArrowLeft, GripVertical, Plus, Search } from "lucide-react";
 import { useMemo, useState, type DragEvent } from "react";
 
 import {
-  COMPONENT_GROUP_LABEL,
+  ELEMENT_CATEGORIES,
   INVITE_COMPONENT_CATALOG,
+  elementsInCategory,
+  resolveElementCategory,
+  resolveElementSection,
+  type ElementCategoryId,
   type InviteComponentDef,
 } from "@/lib/de/invite-block-catalog";
 import { DE_COMPONENT_DND } from "@/lib/de/invite-dnd";
 import { cn } from "@/lib/utils";
-
-const GROUP_ORDER: InviteComponentDef["group"][] = [
-  "ornamento",
-  "fecha",
-  "contenido",
-  "media",
-  "accion",
-];
 
 type ComponentsDndPanelProps = {
   onAdd: (def: InviteComponentDef) => void;
@@ -25,7 +21,7 @@ type ComponentsDndPanelProps = {
   disabled?: boolean;
 };
 
-/** Full InviteDocument palette — click to add or drag straight onto visual canvas / Capas. */
+/** Canva-style Elementos: categorías → secciones → bloques arrastrables. */
 export function ComponentsDndPanel({
   onAdd,
   onDragStartComponent,
@@ -34,33 +30,71 @@ export function ComponentsDndPanel({
   disabled = false,
 }: ComponentsDndPanelProps) {
   const [q, setQ] = useState("");
-  const [activeGroup, setActiveGroup] = useState<InviteComponentDef["group"] | "all">("all");
+  const [category, setCategory] = useState<ElementCategoryId | null>(null);
 
-  const groups = useMemo(() => {
+  const searchHits = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    const filtered = INVITE_COMPONENT_CATALOG.filter((def) => {
-      if (activeGroup !== "all" && def.group !== activeGroup) return false;
-      if (!needle) return true;
-      return (
+    if (!needle) return [];
+    return INVITE_COMPONENT_CATALOG.filter(
+      (def) =>
         def.label.toLowerCase().includes(needle) ||
         def.hint.toLowerCase().includes(needle) ||
         def.type.toLowerCase().includes(needle) ||
-        def.group.toLowerCase().includes(needle)
-      );
-    });
-    return GROUP_ORDER.map((group) => ({
-      group,
-      items: filtered.filter((d) => d.group === group),
-    })).filter((g) => g.items.length > 0);
-  }, [q, activeGroup]);
+        resolveElementCategory(def).includes(needle) ||
+        resolveElementSection(def).toLowerCase().includes(needle),
+    );
+  }, [q]);
+
+  const categoryMeta = category
+    ? ELEMENT_CATEGORIES.find((c) => c.id === category) ?? null
+    : null;
+
+  const sections = useMemo(() => {
+    if (!category) return [];
+    const items = elementsInCategory(category);
+    const map = new Map<string, InviteComponentDef[]>();
+    for (const def of items) {
+      const section = resolveElementSection(def);
+      const list = map.get(section) ?? [];
+      list.push(def);
+      map.set(section, list);
+    }
+    return [...map.entries()].map(([title, items]) => ({ title, items }));
+  }, [category]);
+
+  const recommended = useMemo(
+    () =>
+      INVITE_COMPONENT_CATALOG.filter((d) =>
+        ["frame-oval", "image", "countdown", "seal", "heading", "player-pill", "gallery"].includes(
+          d.id,
+        ),
+      ),
+    [],
+  );
+
+  const searching = q.trim().length > 0;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-start justify-between gap-2 border-b border-[var(--color-line)] px-3 py-2.5">
-        <div>
-          <p className="text-sm font-semibold">Bloques</p>
+        <div className="min-w-0">
+          {category && !searching ? (
+            <button
+              type="button"
+              onClick={() => setCategory(null)}
+              className="mb-0.5 inline-flex items-center gap-1 text-xs font-medium text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+            >
+              <ArrowLeft className="size-3.5" />
+              Elementos
+            </button>
+          ) : null}
+          <p className="text-sm font-semibold">
+            {searching ? "Resultados" : categoryMeta?.label || "Elementos"}
+          </p>
           <p className="text-[11px] text-[var(--color-muted)]">
-            Clic o arrastra directo al lienzo / Capas.
+            {searching
+              ? `${searchHits.length} coincidencia${searchHits.length === 1 ? "" : "s"}`
+              : categoryMeta?.hint || "Explora por categoría · clic o arrastra al lienzo."}
           </p>
         </div>
         {onClose ? (
@@ -74,78 +108,213 @@ export function ComponentsDndPanel({
         ) : null}
       </div>
 
-      <div className="shrink-0 space-y-2 border-b border-[var(--color-line)] p-2">
+      <div className="shrink-0 border-b border-[var(--color-line)] p-3">
         <label className="relative block">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--color-muted)]" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar bloque…"
-            className="h-8 w-full rounded-md border border-[var(--color-line)] bg-white pr-2 pl-8 text-xs outline-none focus:border-[var(--color-gold)]"
+            placeholder="Buscar elementos"
+            className="h-9 w-full rounded-full border border-[var(--color-line)] bg-white pr-3 pl-8 text-xs outline-none focus:border-[var(--color-gold)]"
           />
         </label>
-        <div className="flex flex-wrap gap-1">
-          <button
-            type="button"
-            onClick={() => setActiveGroup("all")}
-            className={cn(
-              "rounded-full px-2 py-0.5 text-[10px] font-medium transition",
-              activeGroup === "all"
-                ? "bg-[var(--color-ink)] text-[var(--color-champagne)]"
-                : "bg-white text-[var(--color-muted)] hover:bg-[var(--color-champagne)]",
-            )}
-          >
-            Todos
-          </button>
-          {GROUP_ORDER.map((g) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => setActiveGroup(g)}
-              className={cn(
-                "rounded-full px-2 py-0.5 text-[10px] font-medium transition",
-                activeGroup === g
-                  ? "bg-[var(--color-ink)] text-[var(--color-champagne)]"
-                  : "bg-white text-[var(--color-muted)] hover:bg-[var(--color-champagne)]",
-              )}
-            >
-              {COMPONENT_GROUP_LABEL[g]}
-            </button>
-          ))}
-        </div>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {disabled ? (
-          <p className="rounded-lg bg-[var(--color-coral)]/10 px-2.5 py-2 text-xs text-[var(--color-coral)]">
+          <p className="mb-3 rounded-lg bg-[var(--color-coral)]/10 px-2.5 py-2 text-xs text-[var(--color-coral)]">
             HTML avanzado activo — modo visual estructurado pausado.
           </p>
         ) : null}
 
-        {groups.map(({ group, items }) => (
-          <div key={group} className="space-y-1.5">
-            <p className="px-2 text-[10px] font-semibold tracking-wider text-[var(--color-muted)] uppercase">
-              {COMPONENT_GROUP_LABEL[group]}
-            </p>
-            <div className="grid gap-1">
-              {items.map((def) => (
-                <ComponentRow
-                  key={def.id}
-                  def={def}
-                  disabled={disabled}
-                  onAdd={() => onAdd(def)}
-                  onDragStartComponent={onDragStartComponent}
-                  onDragEndComponent={onDragEndComponent}
-                />
-              ))}
-            </div>
+        {searching ? (
+          <ElementList
+            items={searchHits}
+            disabled={disabled}
+            onAdd={onAdd}
+            onDragStartComponent={onDragStartComponent}
+            onDragEndComponent={onDragEndComponent}
+            empty="Sin coincidencias."
+          />
+        ) : category ? (
+          <div className="space-y-5">
+            {sections.map(({ title, items }) => (
+              <section key={title} className="space-y-2">
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <h3 className="text-xs font-semibold text-[var(--color-ink)]">{title}</h3>
+                  <span className="text-[10px] text-[var(--color-muted)]">{items.length}</span>
+                </div>
+                <div className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {items.map((def) => (
+                    <ElementCard
+                      key={def.id}
+                      def={def}
+                      disabled={disabled}
+                      onAdd={() => onAdd(def)}
+                      onDragStartComponent={onDragStartComponent}
+                      onDragEndComponent={onDragEndComponent}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+            {sections.length === 0 ? (
+              <p className="text-xs text-[var(--color-muted)]">Esta categoría aún no tiene piezas.</p>
+            ) : null}
           </div>
-        ))}
-        {groups.length === 0 ? (
-          <p className="px-2 text-xs text-[var(--color-muted)]">Sin coincidencias.</p>
-        ) : null}
+        ) : (
+          <div className="space-y-5">
+            <section className="space-y-2">
+              <div className="flex items-center justify-between px-0.5">
+                <h3 className="text-xs font-semibold text-[var(--color-ink)]">Recomendado para ti</h3>
+              </div>
+              <div className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {recommended.map((def) => (
+                  <ElementCard
+                    key={def.id}
+                    def={def}
+                    disabled={disabled}
+                    onAdd={() => onAdd(def)}
+                    onDragStartComponent={onDragStartComponent}
+                    onDragEndComponent={onDragEndComponent}
+                  />
+                ))}
+              </div>
+            </section>
+
+            <section className="space-y-2">
+              <h3 className="px-0.5 text-xs font-semibold text-[var(--color-ink)]">
+                Explora las categorías
+              </h3>
+              <div className="grid grid-cols-3 gap-2">
+                {ELEMENT_CATEGORIES.map((cat) => {
+                  const count = elementsInCategory(cat.id).length;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategory(cat.id)}
+                      className="group flex flex-col items-center gap-1.5 rounded-2xl border border-[var(--color-line)] bg-white p-2.5 text-center transition hover:border-[var(--color-gold)]/50 hover:shadow-sm"
+                    >
+                      <span
+                        className={cn(
+                          "flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br text-xl text-white shadow-sm",
+                          cat.tint,
+                        )}
+                      >
+                        <i className={cat.icon} aria-hidden />
+                      </span>
+                      <span className="line-clamp-2 text-[10px] font-semibold leading-tight text-[var(--color-ink)]">
+                        {cat.label}
+                      </span>
+                      <span className="text-[9px] text-[var(--color-muted)]">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="space-y-2">
+              <div className="flex items-center justify-between px-0.5">
+                <h3 className="text-xs font-semibold text-[var(--color-ink)]">Todos los elementos</h3>
+                <span className="text-[10px] text-[var(--color-muted)]">
+                  {INVITE_COMPONENT_CATALOG.length}
+                </span>
+              </div>
+              <ElementList
+                items={INVITE_COMPONENT_CATALOG}
+                disabled={disabled}
+                onAdd={onAdd}
+                onDragStartComponent={onDragStartComponent}
+                onDragEndComponent={onDragEndComponent}
+              />
+            </section>
+          </div>
+        )}
       </div>
     </div>
+  );
+}
+
+function ElementList({
+  items,
+  disabled,
+  onAdd,
+  onDragStartComponent,
+  onDragEndComponent,
+  empty,
+}: {
+  items: InviteComponentDef[];
+  disabled: boolean;
+  onAdd: (def: InviteComponentDef) => void;
+  onDragStartComponent?: (def: InviteComponentDef) => void;
+  onDragEndComponent?: () => void;
+  empty?: string;
+}) {
+  if (items.length === 0) {
+    return <p className="px-1 text-xs text-[var(--color-muted)]">{empty ?? "Sin elementos."}</p>;
+  }
+  return (
+    <div className="grid gap-1">
+      {items.map((def) => (
+        <ComponentRow
+          key={def.id}
+          def={def}
+          disabled={disabled}
+          onAdd={() => onAdd(def)}
+          onDragStartComponent={onDragStartComponent}
+          onDragEndComponent={onDragEndComponent}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ElementCard({
+  def,
+  disabled,
+  onAdd,
+  onDragStartComponent,
+  onDragEndComponent,
+}: {
+  def: InviteComponentDef;
+  disabled: boolean;
+  onAdd: () => void;
+  onDragStartComponent?: (def: InviteComponentDef) => void;
+  onDragEndComponent?: () => void;
+}) {
+  function onDragStart(e: DragEvent) {
+    if (disabled) {
+      e.preventDefault();
+      return;
+    }
+    e.dataTransfer.effectAllowed = "copyMove";
+    e.dataTransfer.setData(DE_COMPONENT_DND, def.id);
+    e.dataTransfer.setData("text/plain", def.id);
+    onDragStartComponent?.(def);
+  }
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      draggable={!disabled}
+      onDragStart={onDragStart}
+      onDragEnd={() => onDragEndComponent?.()}
+      onClick={onAdd}
+      title={def.hint}
+      className={cn(
+        "flex w-[6.25rem] shrink-0 flex-col items-center gap-1.5 rounded-xl border border-[var(--color-line)] bg-white p-2 text-center transition",
+        disabled
+          ? "opacity-50"
+          : "cursor-grab hover:border-[var(--color-gold)] hover:shadow-sm active:cursor-grabbing",
+      )}
+    >
+      <ComponentThumb def={def} large />
+      <span className="line-clamp-2 text-[10px] font-semibold leading-tight text-[var(--color-ink)]">
+        {def.label}
+      </span>
+    </button>
   );
 }
 
@@ -207,7 +376,7 @@ function ComponentRow({
         onClick={onAdd}
         title="Agregar"
         aria-label={`Agregar ${def.label}`}
-        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-champagne)] text-[var(--color-ink)] opacity-70 transition group-hover:opacity-100 hover:bg-[var(--color-gold)]"
+        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-champagne)] text-[var(--color-ink)] opacity-70 transition group-hover:opacity-100 hover:bg-[var(--color-gold)] hover:text-white"
       >
         <Plus className="size-3.5" />
       </button>
@@ -215,118 +384,197 @@ function ComponentRow({
   );
 }
 
+/** Canva-like sky/hills fill for frame/photo thumbs. */
+function LandscapeFill({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        "absolute inset-0 bg-[linear-gradient(180deg,#7ec8e8_0%,#a8d8ef_42%,#9fd4a3_42%,#6db37a_100%)]",
+        className,
+      )}
+    >
+      <span className="absolute top-[18%] left-[22%] size-2 rounded-full bg-white/90 shadow-[0_0_6px_rgba(255,255,255,.8)]" />
+    </span>
+  );
+}
+
 /** Mini CSS preview so the palette shows what the block looks like. */
-export function ComponentThumb({ def }: { def: InviteComponentDef }) {
+export function ComponentThumb({ def, large = false }: { def: InviteComponentDef; large?: boolean }) {
   const variant =
     typeof def.defaults?.props?.variant === "string" ? def.defaults.props.variant : "";
-  const kind = `${def.type}:${variant}`;
+  const size = large ? "size-14 rounded-xl" : "size-11 rounded-lg";
 
   return (
     <span
-      className="relative size-10 shrink-0 overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-ivory)]"
+      className={cn(
+        "relative shrink-0 overflow-hidden border border-[var(--color-line)] bg-white shadow-sm",
+        size,
+      )}
       aria-hidden
     >
-      {kind.startsWith("frame:") ? (
-        <span
-          className={cn(
-            "absolute inset-1.5 border border-amber-700/70",
-            variant === "oval" && "rounded-[50%]",
-            variant === "baroque" && "rounded-sm",
-            variant === "ticket" && "rounded border-dashed",
-          )}
-        >
-          <span className="absolute inset-x-1 top-1/2 h-0.5 -translate-y-1/2 bg-amber-800/50" />
+      {def.type === "frame" ? (
+        <span className="absolute inset-1">
+          <span
+            className={cn(
+              "absolute inset-0 overflow-hidden border border-[var(--color-gold-deep)]/80",
+              variant === "oval" && "rounded-[50%]",
+              variant === "circle" && "rounded-full border-2",
+              variant === "soft" && "rounded-xl",
+              variant === "double" && "rounded-sm shadow-[inset_0_0_0_3px_white]",
+              variant === "baroque" && "rounded-sm",
+              variant === "crest" && "rounded-[50%_50%_42%_42%/40%_40%_60%_60%]",
+              variant === "ribbon" && "rounded-sm bg-[var(--color-champagne)]",
+              variant === "ticket" && "rounded border-dashed",
+              !variant && "rounded-[40%]",
+            )}
+          >
+            {variant === "ribbon" ? null : <LandscapeFill />}
+          </span>
         </span>
-      ) : kind.startsWith("greca:") ? (
+      ) : def.type === "image" ? (
+        <span className="absolute inset-1">
+          <span
+            className={cn(
+              "absolute inset-0 overflow-hidden",
+              variant === "arch" && "rounded-t-[999px] rounded-b-md border-2 border-[var(--color-gold)]/60",
+              variant === "card" && "rounded-full border-2 border-[var(--color-gold)]/50",
+              variant === "rounded" && "rounded-xl border border-[var(--color-gold)]/40",
+              variant === "hex" && "[clip-path:polygon(25%_6%,75%_6%,100%_50%,75%_94%,25%_94%,0_50%)]",
+              variant === "polaroid" && "inset-[2px_2px_8px] rounded-sm border border-white bg-white shadow-sm",
+              variant === "film" && "inset-[3px_6px] bg-[#1a1a1a]",
+              variant === "phone" && "inset-[4px_8px_8px] rounded-[10px] bg-[#111]",
+              variant === "blob" && "rounded-[58%_42%_43%_57%/52%_38%_62%_48%]",
+              variant === "fullBleed" && "inset-0",
+              (!variant || variant === "photo") && "rounded-md border border-[var(--color-line)]",
+            )}
+          >
+            <LandscapeFill
+              className={cn(
+                (variant === "polaroid" || variant === "film" || variant === "phone") &&
+                  "inset-[2px] rounded-[2px]",
+              )}
+            />
+          </span>
+        </span>
+      ) : def.type === "greca" ? (
         <span className="absolute inset-x-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
-          <span className="h-px flex-1 bg-amber-700/60" />
-          <span className="size-1.5 rotate-45 bg-amber-700/70" />
-          <span className="h-px flex-1 bg-amber-700/60" />
+          {variant === "dots" ? (
+            Array.from({ length: 5 }).map((_, i) => (
+              <span key={i} className="size-1 rounded-full bg-[var(--color-gold)]/70" />
+            ))
+          ) : variant === "wave" ? (
+            <span className="h-2 w-full rounded-full bg-[radial-gradient(circle_at_20%_50%,transparent_40%,var(--color-gold)_41%,transparent_42%)] opacity-70" />
+          ) : variant === "double" ? (
+            <span className="flex w-full flex-col gap-0.5">
+              <span className="h-px w-full bg-[var(--color-gold)]/70" />
+              <span className="h-px w-full bg-[var(--color-gold)]/70" />
+            </span>
+          ) : (
+            <>
+              <span className="h-px flex-1 bg-[var(--color-gold)]/60" />
+              <span className="size-1.5 rotate-45 bg-[var(--color-gold)]/80" />
+              <span className="h-px flex-1 bg-[var(--color-gold)]/60" />
+            </>
+          )}
         </span>
-      ) : kind.startsWith("date:") ? (
+      ) : def.type === "date" ? (
         <span className="absolute inset-0 flex items-center justify-center gap-0.5 text-[8px] tracking-tight text-[var(--color-ink)]">
           {variant === "pipes" ? (
             <>
               30<span className="opacity-50">|</span>11
             </>
-          ) : variant === "stack" ? (
+          ) : variant === "stack" || variant === "board" ? (
             <span className="flex flex-col items-center leading-none">
               <span className="text-[7px]">SÁB</span>
               <span className="text-[11px] font-semibold">23</span>
             </span>
+          ) : variant === "bubble" ? (
+            <span className="rounded bg-[var(--color-coral)] px-1 text-[7px] font-bold text-white">JUN</span>
+          ) : variant === "strip" ? (
+            <span className="w-[85%] rounded-sm bg-[var(--color-ink)] py-0.5 text-center text-[7px] text-white">
+              12 JUN
+            </span>
+          ) : variant === "pill" ? (
+            <span className="rounded-full border border-[var(--color-gold)] px-1.5 text-[7px]">12</span>
           ) : (
             <span className="font-semibold">12</span>
           )}
         </span>
       ) : def.type === "calendar" ? (
-        <span className="absolute inset-1 grid grid-cols-3 gap-px p-0.5">
-          {Array.from({ length: 9 }).map((_, i) => (
-            <span
-              key={i}
-              className={cn("rounded-[1px] bg-amber-700/25", i === 4 && "bg-amber-700/80")}
-            />
-          ))}
+        <span className="absolute inset-1.5 flex flex-col gap-0.5 rounded-md bg-[var(--color-champagne)]/80 p-1">
+          <span className="h-1 w-1/2 self-center rounded-full bg-[var(--color-gold)]/50" />
+          <span className="grid flex-1 grid-cols-3 gap-px">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <span
+                key={i}
+                className={cn(
+                  "rounded-[1px] bg-[var(--color-gold)]/20",
+                  i === 4 && "bg-[var(--color-gold)] shadow-sm",
+                )}
+              />
+            ))}
+          </span>
         </span>
       ) : def.type === "envelopeArt" ? (
-        <span className="absolute inset-1.5 rounded-sm bg-rose-200/80">
-          <span className="absolute inset-x-0 top-0 border-t-[9px] border-r-[12px] border-l-[12px] border-t-rose-300/90 border-r-transparent border-l-transparent" />
-          <span className="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-rose-700/80" />
+        <span className="absolute inset-1.5 rounded-sm bg-[var(--color-blush)] shadow-sm">
+          <span className="absolute inset-x-0 top-0 border-t-[10px] border-r-[14px] border-l-[14px] border-t-[var(--color-gold)]/45 border-r-transparent border-l-transparent" />
+          <span className="absolute top-1/2 left-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle_at_30%_30%,#c97a8a,#8f4558)] shadow" />
         </span>
       ) : def.type === "xvMark" ? (
         <span className="absolute inset-0 flex flex-col items-center justify-center text-[8px] leading-none">
           <span className="opacity-70">Mis</span>
           <span className="text-[11px] font-semibold tracking-widest">XV</span>
         </span>
+      ) : def.type === "ageMark" ? (
+        <span className="absolute inset-0 flex items-center justify-center text-[14px] font-semibold text-[var(--color-gold-deep)]">
+          15
+        </span>
       ) : def.type === "seal" ? (
-        <span className="absolute top-1/2 left-1/2 size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-amber-200/80 bg-amber-700/80" />
-      ) : def.type === "image" ? (
-        <span
-          className={cn(
-            "absolute inset-1 bg-gradient-to-br from-stone-300/80 to-stone-500/50",
-            variant === "arch" && "rounded-t-[999px] rounded-b-sm",
-            variant === "card" && "rounded-full",
-            variant === "fullBleed" && "inset-0 rounded-none",
-          )}
-        />
+        <span className="absolute top-1/2 left-1/2 size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[var(--color-gold)] shadow-md" />
       ) : def.type === "player" ? (
-        <span className="absolute inset-0 flex items-center justify-center p-1">
+        <span className="absolute inset-0 flex items-center justify-center p-1.5">
           {variant === "vinyl" ? (
-            <span className="relative flex size-7 items-center justify-center rounded-full bg-[#1A3328] shadow-inner">
-              <span className="absolute inset-1 rounded-full border border-[#E8C872]/40" />
-              <span className="size-1.5 rounded-full bg-[#E8C872]" />
+            <span className="relative flex size-8 items-center justify-center rounded-full bg-[var(--color-ink)] shadow-inner">
+              <span className="absolute inset-1.5 rounded-full border border-[var(--color-gold)]/40" />
+              <span className="size-1.5 rounded-full bg-[var(--color-gold)]" />
             </span>
           ) : (
             <span
               className={cn(
-                "flex h-4 w-full max-w-[2rem] items-center justify-center gap-0.5 bg-[#1A3328] text-[7px] text-[#E8C872]",
+                "flex h-5 w-full max-w-[2.4rem] items-center justify-center bg-[var(--color-ink)] shadow-sm",
                 variant === "card" ? "rounded-md" : "rounded-full",
               )}
             >
-              <span className="size-2 rounded-full border border-[#E8C872]/80" />
+              <span className="size-2.5 rounded-full border border-[var(--color-gold)]/80" />
             </span>
           )}
         </span>
       ) : def.type === "countdown" ? (
-        <span className="absolute inset-0 flex items-center justify-center gap-0.5 text-[7px] font-semibold">
-          <span className="rounded bg-white/80 px-0.5">02</span>
-          <span className="rounded bg-white/80 px-0.5">14</span>
+        <span className="absolute inset-0 flex items-center justify-center gap-1 bg-[var(--color-champagne)]/50 text-[7px] font-semibold">
+          <span className="rounded-md bg-white px-1 py-0.5 shadow-sm">02</span>
+          <span className="rounded-md bg-white px-1 py-0.5 shadow-sm">14</span>
         </span>
       ) : def.type === "gallery" ? (
         <span className="absolute inset-1.5">
-          <span className="absolute inset-0 -rotate-6 rounded-sm border border-[var(--color-line)] bg-stone-300/60" />
-          <span className="absolute inset-0 rotate-3 rounded-sm border border-[var(--color-line)] bg-stone-200/80" />
+          <span className="absolute inset-0 -rotate-6 overflow-hidden rounded-sm border border-white shadow">
+            <LandscapeFill />
+          </span>
+          <span className="absolute inset-0 rotate-3 overflow-hidden rounded-sm border border-white shadow">
+            <LandscapeFill />
+          </span>
         </span>
       ) : def.type === "button" || def.type === "map" ? (
-        <span className="absolute inset-x-1.5 top-1/2 h-3 -translate-y-1/2 rounded-full bg-amber-800/80" />
+        <span className="absolute inset-x-1.5 top-1/2 h-3.5 -translate-y-1/2 rounded-full bg-[var(--color-gold)] shadow-sm" />
       ) : def.type === "heading" ? (
-        <span className="absolute inset-x-1.5 top-1/2 h-1.5 -translate-y-1/2 rounded-sm bg-[var(--color-ink)]/45" />
+        <span className="absolute inset-x-2 top-1/2 h-2 -translate-y-1/2 rounded-sm bg-[var(--color-ink)]/40" />
       ) : def.type === "text" ? (
-        <span className="absolute inset-x-1.5 top-[40%] space-y-0.5">
+        <span className="absolute inset-x-2 top-[38%] space-y-1">
           <span className="block h-0.5 rounded-full bg-[var(--color-ink)]/30" />
           <span className="block h-0.5 w-3/4 rounded-full bg-[var(--color-ink)]/20" />
+          <span className="block h-0.5 w-1/2 rounded-full bg-[var(--color-ink)]/15" />
         </span>
-      ) : def.type === "schedule" || def.type === "padrinos" ? (
-        <span className="absolute inset-x-1.5 top-[30%] space-y-1">
+      ) : def.type === "schedule" || def.type === "padrinos" || def.type === "dress" || def.type === "gift" ? (
+        <span className="absolute inset-x-2 top-[28%] space-y-1">
           <span className="block h-0.5 rounded-full bg-[var(--color-ink)]/25" />
           <span className="block h-0.5 rounded-full bg-[var(--color-ink)]/25" />
           <span className="block h-0.5 w-2/3 rounded-full bg-[var(--color-ink)]/25" />
@@ -338,9 +586,20 @@ export function ComponentThumb({ def }: { def: InviteComponentDef }) {
           {"</>"}
         </span>
       ) : def.type === "container" ? (
-        <span className="absolute inset-2 rounded-sm border border-dashed border-[var(--color-ink)]/35" />
+        <span
+          className={cn(
+            "absolute inset-1.5 rounded-md border border-dashed border-[var(--color-ink)]/30",
+            variant === "comic-yellow" && "border-0 bg-[#ffd24a]",
+            variant === "comic-red" && "border-0 bg-[#c41e3a]",
+            variant === "comic-blue" && "border-0 bg-[#1d6bff]",
+          )}
+        />
+      ) : def.type === "mascot" || def.type === "portalOpen" ? (
+        <span className="absolute inset-1.5 overflow-hidden rounded-full border-2 border-[var(--color-gold)]/60">
+          <LandscapeFill />
+        </span>
       ) : (
-        <span className="absolute inset-2 rounded-sm bg-[var(--color-ink)]/15" />
+        <span className="absolute inset-2 rounded-sm bg-[var(--color-ink)]/10" />
       )}
     </span>
   );

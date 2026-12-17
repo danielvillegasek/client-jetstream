@@ -133,7 +133,7 @@ export function LoginPage() {
         <div className="canvas-dots absolute inset-0 opacity-50" />
       </div>
 
-      <div className="relative w-full max-w-md rounded-[1.5rem] border border-[var(--color-line)] bg-[var(--color-ivory)]/95 p-8 shadow-[0_28px_80px_rgba(28,25,23,0.1)] backdrop-blur">
+      <div className="relative w-full max-w-md rounded-[1.5rem] border border-[var(--color-line)] bg-[var(--color-ivory)]/95 p-8 shadow-[0_28px_80px_rgba(61,47,92,0.12)] backdrop-blur">
         <Link to="/" className="font-display text-2xl font-semibold tracking-tight">
           Jetstream
         </Link>

@@ -36,7 +36,7 @@ export function VerifyEmailPage() {
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-[var(--color-champagne)] px-4">
-      <div className="w-full max-w-md rounded-[1.5rem] border border-[var(--color-line)] bg-[var(--color-ivory)] p-8 text-center shadow-[0_24px_80px_rgba(28,25,23,0.08)]">
+      <div className="w-full max-w-md rounded-[1.5rem] border border-[var(--color-line)] bg-[var(--color-ivory)] p-8 text-center shadow-[0_24px_80px_rgba(61,47,92,0.08)]">
         <Link to="/" className="font-display text-2xl font-semibold">
           Jetstream
         </Link>

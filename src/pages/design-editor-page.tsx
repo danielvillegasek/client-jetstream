@@ -7,6 +7,11 @@ import { BlockInspectorPanel } from "@/components/editor/block-inspector-panel";
 import { ComponentsDndPanel } from "@/components/editor/components-dnd-panel";
 import { EffectsPanel } from "@/components/editor/effects-panel";
 import { LayersDndPanel, type StudioScene } from "@/components/editor/layers-dnd-panel";
+import { MediaLibraryPanel } from "@/components/editor/media-library-panel";
+import {
+  TextFormatToolbar,
+  isTextFormatBlock,
+} from "@/components/editor/text-format-toolbar";
 import {
   AlbumPanel,
   CodePanel,
@@ -63,8 +68,10 @@ import {
   applyAudioToHtml,
   ensureAudioConfig,
   extractNairiConfig,
+  getByPath,
   inviteOverlayBootstrap,
   replaceNairiConfig,
+  setByPath,
   type DeEditKind,
   type NairiConfig,
 } from "@/lib/de/nairi-config";
@@ -76,6 +83,7 @@ import { cn } from "@/lib/utils";
 type ToolId =
   | "layers"
   | "components"
+  | "uploads"
   | "variables"
   | "effects"
   | "screen"
@@ -89,7 +97,8 @@ type ViewMode = "edit" | "preview";
 
 const TOOLS: { id: ToolId; label: string; icon: string }[] = [
   { id: "layers", label: "Capas", icon: "ri-stack-line" },
-  { id: "components", label: "Bloques", icon: "ri-layout-grid-line" },
+  { id: "components", label: "Elementos", icon: "ri-shape-line" },
+  { id: "uploads", label: "Subidos", icon: "ri-upload-cloud-2-line" },
   { id: "variables", label: "Vars", icon: "ri-braces-line" },
   { id: "effects", label: "Efectos", icon: "ri-sparkling-2-line" },
   { id: "screen", label: "Pantalla", icon: "ri-sliders-horizontal-line" },
@@ -104,6 +113,57 @@ const DEVICE_SIZE: Record<Device, { w: number; h: number }> = {
   tablet: { w: 768, h: 1024 },
   desktop: { w: 1024, h: 740 },
 };
+
+function isImageReplaceTarget(
+  block: InviteBlock | null | undefined,
+  kind: DeEditKind | null,
+): boolean {
+  if (kind === "hero") return true;
+  if (!block) return false;
+  return (
+    block.type === "image" ||
+    block.type === "mascot" ||
+    block.type === "envelopeArt" ||
+    block.type === "portalOpen"
+  );
+}
+
+function imageBindPath(
+  block: InviteBlock | null | undefined,
+  path: string | null,
+): string {
+  const raw = block?.bind || path;
+  if (raw?.startsWith("images.") && raw !== "images.gallery") return raw;
+  if (block?.type === "mascot") return "images.mascot";
+  return "images.hero";
+}
+
+function resolveSelectedImageUrl(
+  block: InviteBlock | null | undefined,
+  path: string | null,
+  nairi: NairiConfig | null,
+): string {
+  if (!block && !path) return "";
+  const fromProps = String(block?.props?.src ?? "").trim();
+  if (fromProps) return fromProps;
+  if (!nairi) return "";
+  return String(getByPath(nairi, imageBindPath(block, path)) ?? "");
+}
+
+function resolveBlockText(block: InviteBlock, nairi: NairiConfig | null): string {
+  if (block.bind && nairi) {
+    const v = getByPath(nairi, block.bind);
+    if (v != null && String(v).trim() !== "") return String(v);
+  }
+  const p = block.props ?? {};
+  if (block.type === "button" || block.type === "seal") return String(p.label ?? "");
+  if (block.type === "eventMark") return String(p.line2 ?? p.line1 ?? "");
+  if (block.type === "ageMark") return String(p.age ?? "");
+  if (block.type === "xvMark") return String(p.mark ?? p.main ?? "");
+  if (typeof p.text === "string") return p.text;
+  if (typeof p.label === "string") return p.label;
+  return "";
+}
 
 function editKindForBlock(type: InviteBlockType): DeEditKind | null {
   switch (type) {
@@ -285,10 +345,16 @@ export function DesignEditorPage() {
     let html = project.html || "";
     let css = project.css || "";
 
-    if (!studio && !html.trim()) {
-      studio = createBlankInviteDocument(project.name);
-    }
-    if (studio && !studio.dirtyHtml) {
+    // Seed InviteDocument when missing — unless preview HTML already has Portada/Contenido shells
+    // (legacy templates): keep that HTML and switch scenes via postMessage.
+    if (!studio) {
+      if (!html.trim() || !html.includes('data-de-block="scenes"')) {
+        studio = createBlankInviteDocument(project.name);
+        const compiled = compileInviteDocument(studio);
+        html = compiled.html;
+        css = compiled.css;
+      }
+    } else if (!studio.dirtyHtml) {
       const compiled = compileInviteDocument(studio);
       html = compiled.html;
       css = compiled.css;
@@ -431,12 +497,13 @@ export function DesignEditorPage() {
           },
         }
       : null;
+    const editorScene = scene === "invite" ? "invite" : "cover";
     return deDocumentSrcDoc({
       title: name || project.name,
       html: previewHtml,
       css: draftCss,
       headExtra: inviteHeadExtra(previewHtml, metaDefaultsFromConfig(overlayCfg, publicUrl)),
-      bootstrap: `${inviteOverlayBootstrap(overlayCfg)}${rsvpBootstrapScript(cfg)}`,
+      bootstrap: `${inviteOverlayBootstrap(overlayCfg)}${rsvpBootstrapScript(cfg)}<script>window.__DE_EDITOR_SCENE__=${JSON.stringify(editorScene)};</script>`,
     });
   }, [
     project,
@@ -451,6 +518,7 @@ export function DesignEditorPage() {
     previewHtml,
     draftCss,
     publicUrl,
+    scene,
   ]);
 
   // Freeze iframe document except on explicit reloadNonce or edit/preview switch.
@@ -488,21 +556,56 @@ export function DesignEditorPage() {
   }, [iframePaintDoc]);
 
   // Sync scene & selection whenever iframe loads or scene/selectedBlockId changes.
+  // Retries: blob iframe can miss the first postMessage before RUNTIME binds.
   useEffect(() => {
     if (!iframeSrc || scene === "share") return;
-    const iframe = iframeWrapRef.current?.querySelector("iframe");
-    if (!iframe) return;
+    let cancelled = false;
+    const timers: number[] = [];
     const sync = () => {
-      iframe.contentWindow?.postMessage({ type: "de-force-scene", scene }, "*");
-      iframe.contentWindow?.postMessage(
+      if (cancelled) return;
+      const iframe = iframeWrapRef.current?.querySelector("iframe");
+      const win = iframe?.contentWindow;
+      if (!win) return;
+      const sc = scene === "invite" ? "invite" : "cover";
+      win.postMessage({ type: "de-force-scene", scene: sc }, "*");
+      win.postMessage(
         { type: "de-select-block", blockId: viewMode === "edit" ? selectedBlockId : null },
         "*",
       );
     };
     sync();
-    iframe.addEventListener("load", sync);
-    return () => iframe.removeEventListener("load", sync);
+    for (const ms of [32, 120, 350, 800]) {
+      timers.push(window.setTimeout(sync, ms));
+    }
+    const iframe = iframeWrapRef.current?.querySelector("iframe");
+    iframe?.addEventListener("load", sync);
+    return () => {
+      cancelled = true;
+      timers.forEach((t) => window.clearTimeout(t));
+      iframe?.removeEventListener("load", sync);
+    };
   }, [iframeSrc, scene, selectedBlockId, viewMode]);
+
+  const goScene = useCallback(
+    (sc: StudioScene) => {
+      setScene(sc);
+      if (sc === "share") {
+        setSelectedBlockId(null);
+        setPanelKind(null);
+        return;
+      }
+      setScreenRole(sc === "cover" ? "cover" : "content");
+      setSelectedBlockId(null);
+      setPanelKind(null);
+      setPanelPath(null);
+      const iframe = iframeWrapRef.current?.querySelector("iframe");
+      iframe?.contentWindow?.postMessage(
+        { type: "de-force-scene", scene: sc === "invite" ? "invite" : "cover" },
+        "*",
+      );
+    },
+    [],
+  );
 
   const liveRef = useRef({
     nairi,
@@ -658,12 +761,11 @@ export function DesignEditorPage() {
       );
       const nextDoc = { ...doc, screens: nextScreens };
       applyInviteDoc(nextDoc, { selectId: blockId });
-      setScene(targetRole === "cover" ? "cover" : "invite");
-      setScreenRole(targetRole);
+      goScene(targetRole === "cover" ? "cover" : "invite");
       selectBlock(blockId, nextDoc);
       markDirty();
     },
-    [applyInviteDoc, markDirty, selectBlock],
+    [applyInviteDoc, goScene, markDirty, selectBlock],
   );
 
   const removeBlock = useCallback(
@@ -731,7 +833,7 @@ export function DesignEditorPage() {
       const doc = inviteDocRef.current;
       if (!doc || doc.dirtyHtml) return;
       const role: "cover" | "content" = sceneRef.current === "cover" ? "cover" : "content";
-      if (sceneRef.current === "share") setScene("invite");
+      if (sceneRef.current === "share") goScene("invite");
       const screen = doc.screens.find((s) => s.role === role);
       if (!screen) return;
       const id = `${def.type}-${crypto.randomUUID().slice(0, 8)}`;
@@ -752,7 +854,7 @@ export function DesignEditorPage() {
       markDirty();
       selectBlock(id, nextDoc);
     },
-    [applyInviteDoc, markDirty, selectBlock],
+    [applyInviteDoc, goScene, markDirty, selectBlock],
   );
 
   const patchSelectedBlock = useCallback(
@@ -929,6 +1031,37 @@ export function DesignEditorPage() {
       markDirty();
     },
     [postPreview, markDirty],
+  );
+
+  const applyBlockText = useCallback(
+    (block: InviteBlock, value: string) => {
+      if (block.bind && nairi) {
+        handleNairiChange(setByPath(nairi, block.bind, value));
+        return;
+      }
+      if (block.type === "button" || block.type === "seal") {
+        patchSelectedBlock({ props: { ...(block.props ?? {}), label: value } });
+        if (block.type === "button") {
+          setConfirmLabel(value);
+          markDirty();
+        }
+        return;
+      }
+      if (block.type === "eventMark") {
+        patchSelectedBlock({ props: { ...(block.props ?? {}), line2: value } });
+        return;
+      }
+      if (block.type === "ageMark") {
+        patchSelectedBlock({ props: { ...(block.props ?? {}), age: value } });
+        return;
+      }
+      if (block.type === "xvMark") {
+        patchSelectedBlock({ props: { ...(block.props ?? {}), mark: value, main: value } });
+        return;
+      }
+      patchSelectedBlock({ props: { ...(block.props ?? {}), text: value, label: value } });
+    },
+    [nairi, handleNairiChange, patchSelectedBlock, markDirty],
   );
 
   // Listen for iframe editor events (clicks, context menu, drag-reorder, resize, rotate, quick actions, external drag targets).
@@ -1351,6 +1484,21 @@ export function DesignEditorPage() {
   const selectedBlock = selectedLocation?.loc.block ?? null;
   const inspectorOpen = Boolean(selectedBlock || panelKind) && viewMode === "edit";
 
+  /** Canva-style replace: bind path on Nairi and/or block.props.src. */
+  const applyImageReplace = useCallback(
+    (url: string) => {
+      const block = selectedBlock;
+      const bind = imageBindPath(block, panelPath);
+      if (nairi) {
+        handleNairiChange(setByPath(nairi, bind, url));
+      }
+      if (block && (block.type === "image" || block.props?.src != null)) {
+        patchSelectedBlock({ props: { ...(block.props ?? {}), src: url } });
+      }
+    },
+    [selectedBlock, panelPath, nairi, handleNairiChange, patchSelectedBlock],
+  );
+
   const activeScreen = useMemo(() => {
     if (!inviteDoc) return null;
     return inviteDoc.screens.find((s) => s.role === screenRole) ?? inviteDoc.screens[0] ?? null;
@@ -1398,9 +1546,9 @@ export function DesignEditorPage() {
   }, []);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[#ece7df] text-[var(--color-ink)]">
+    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--color-champagne)] text-[var(--color-ink)]">
       {/* Top Bar */}
-      <header className="flex h-12 shrink-0 flex-wrap items-center gap-2 bg-[var(--color-ink)] px-3 text-[var(--color-champagne)]">
+      <header className="flex h-12 shrink-0 flex-wrap items-center gap-2 bg-[var(--color-ink)] px-3 text-white">
         <button
           type="button"
           onClick={() => void navigate("/app")}
@@ -1589,13 +1737,7 @@ export function DesignEditorPage() {
                   <LayersDndPanel
                     document={inviteDoc}
                     scene={scene}
-                    onScene={(s) => {
-                      setScene(s);
-                      if (s !== "share") setScreenRole(s === "cover" ? "cover" : "content");
-                      setSelectedBlockId(null);
-                      setPanelKind(null);
-                      setPanelPath(null);
-                    }}
+                    onScene={goScene}
                     selectedBlockId={selectedBlockId}
                     onSelect={(id) => selectBlock(id)}
                     onReorderBlock={reorderBlock}
@@ -1614,8 +1756,7 @@ export function DesignEditorPage() {
                       })
                     }
                     onConfigureScreen={(role) => {
-                      setScreenRole(role);
-                      setScene(role === "cover" ? "cover" : "invite");
+                      goScene(role === "cover" ? "cover" : "invite");
                       setTool("screen");
                       setPanelOpen(true);
                     }}
@@ -1631,6 +1772,24 @@ export function DesignEditorPage() {
                     onDragEndComponent={() => {
                       setDraggingDef(null);
                       postPreview({ type: "de-external-drag-leave" });
+                    }}
+                    onClose={() => setPanelOpen(false)}
+                  />
+                ) : null}
+
+                {tool === "uploads" ? (
+                  <MediaLibraryPanel
+                    replaceMode={isImageReplaceTarget(selectedBlock, panelKind)}
+                    replaceLabel={
+                      selectedBlock
+                        ? `Reemplazar · ${selectedBlock.type}`
+                        : undefined
+                    }
+                    currentUrl={resolveSelectedImageUrl(selectedBlock, panelPath, nairi)}
+                    onPick={(url) => applyImageReplace(url)}
+                    onAddElement={(def) => {
+                      addComponent(def);
+                      setTool("components");
                     }}
                     onClose={() => setPanelOpen(false)}
                   />
@@ -1658,6 +1817,7 @@ export function DesignEditorPage() {
                     screen={activeScreen}
                     role={screenRole}
                     syncKey={`${pid}-${screenRole}`}
+                    onRoleChange={(role) => goScene(role === "cover" ? "cover" : "invite")}
                     onLiveChange={(settings) => patchScreenSettings(screenRole, settings)}
                     rsvpMode={rsvpMode}
                     confirmLabel={confirmLabel}
@@ -1737,6 +1897,27 @@ export function DesignEditorPage() {
 
         {/* Center Visual Canvas */}
         <section className="relative flex min-w-0 flex-1 flex-col">
+          {viewMode === "edit" && selectedBlock && isTextFormatBlock(selectedBlock) ? (
+            <TextFormatToolbar
+              block={selectedBlock}
+              textValue={resolveBlockText(selectedBlock, nairi)}
+              onTextChange={(value) => applyBlockText(selectedBlock, value)}
+              onStyleChange={(partial) => {
+                const next: Record<string, string | undefined> = {
+                  ...(selectedBlock.style ?? {}),
+                  ...partial,
+                };
+                for (const [k, v] of Object.entries(partial)) {
+                  if (v == null || String(v).trim() === "") delete next[k];
+                }
+                patchSelectedBlock({
+                  style: Object.keys(next).length ? (next as typeof selectedBlock.style) : undefined,
+                });
+              }}
+              onDuplicate={() => duplicateBlock(selectedBlock.id)}
+              onRemove={() => removeBlock(selectedBlock.id)}
+            />
+          ) : null}
           {/* Scene Switcher & Hints Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] bg-white/80 px-3 py-1.5 text-xs">
             <div className="inline-flex items-center gap-1 rounded-full bg-[var(--color-ivory)] p-0.5 border border-[var(--color-line)]">
@@ -1750,12 +1931,7 @@ export function DesignEditorPage() {
                 <button
                   key={sc}
                   type="button"
-                  onClick={() => {
-                    setScene(sc);
-                    if (sc !== "share") setScreenRole(sc === "cover" ? "cover" : "content");
-                    setSelectedBlockId(null);
-                    setPanelKind(null);
-                  }}
+                  onClick={() => goScene(sc)}
                   className={cn(
                     "rounded-full px-3 py-1 text-[11px] font-semibold transition",
                     scene === sc
@@ -1847,7 +2023,7 @@ export function DesignEditorPage() {
               >
                 <div
                   ref={iframeWrapRef}
-                  className="relative origin-top-left overflow-hidden rounded-[1.4rem] border border-[var(--color-line)] bg-white shadow-[0_30px_80px_rgba(28,25,23,0.18)]"
+                  className="relative origin-top-left overflow-hidden rounded-[1.4rem] border border-[var(--color-line)] bg-white shadow-[0_30px_80px_rgba(61,47,92,0.18)]"
                   style={{
                     width: canvasDim.w,
                     height: canvasDim.h,
@@ -1953,7 +2129,7 @@ export function DesignEditorPage() {
 
         {/* Right Block Inspector */}
         {inspectorOpen ? (
-          <div className="flex w-[22rem] shrink-0 flex-col bg-white shadow-[-12px_0_40px_rgba(28,25,23,0.06)]">
+          <div className="flex w-[22rem] shrink-0 flex-col bg-white shadow-[-12px_0_40px_rgba(61,47,92,0.06)]">
             <BlockInspectorPanel
               block={selectedBlock}
               kind={panelKind}
@@ -2004,6 +2180,10 @@ export function DesignEditorPage() {
               onFormFields={(v) => {
                 setFormFields(v);
                 markDirty();
+              }}
+              onOpenReplace={() => {
+                setTool("uploads");
+                setPanelOpen(true);
               }}
               onClose={() => {
                 setSelectedBlockId(null);
@@ -2220,9 +2400,7 @@ export function DesignEditorPage() {
                 icon="ri-arrow-left-right-line"
                 label={scene === "cover" ? "Ir a Contenido" : "Ir a Portada"}
                 onClick={() => {
-                  const nextSc = scene === "cover" ? "invite" : "cover";
-                  setScene(nextSc);
-                  setScreenRole(nextSc === "cover" ? "cover" : "content");
+                  goScene(scene === "cover" ? "invite" : "cover");
                   setCtxMenu(null);
                 }}
               />
@@ -2281,7 +2459,7 @@ export function DesignEditorPage() {
           setStatus(next);
           markDirty();
         }}
-        onOpenSharePreview={() => setScene("share")}
+        onOpenSharePreview={() => goScene("share")}
       />
     </div>
   );

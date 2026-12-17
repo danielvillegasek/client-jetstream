@@ -1,7 +1,10 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { inviteSrcDoc, templateCoverSrc } from "@/lib/invite-preview";
 import { cn } from "@/lib/utils";
+
+const PHONE_W = 390;
+const PHONE_H = 844;
 
 type InviteHtmlPreviewProps = {
   html?: string | null;
@@ -11,9 +14,23 @@ type InviteHtmlPreviewProps = {
   updatedAt?: string;
   title?: string;
   className?: string;
-  /** Scale factor for card thumbs (iframe is larger; CSS transform shrinks it). */
+  /**
+   * Legacy fixed scale. Prefer omit — preview now cover-fits the container.
+   * Kept so existing call sites keep compiling; ignored when container has size.
+   */
   scale?: number;
+  /** `cover` fills the card (crops). `contain` letterboxes. */
+  fit?: "cover" | "contain";
 };
+
+function titleGradient(title?: string): string {
+  const s = title || "Plantilla";
+  let hash = 0;
+  for (let i = 0; i < s.length; i++) hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
+  const hues = [340, 280, 210, 160, 30, 15];
+  const h = hues[hash % hues.length];
+  return `linear-gradient(155deg, hsl(${h} 32% 28%) 0%, hsl(${(h + 28) % 360} 40% 42%) 55%, hsl(${(h + 50) % 360} 35% 22%) 100%)`;
+}
 
 /** Phone-frame preview of invitation HTML, or cover image when available. */
 export function InviteHtmlPreview({
@@ -24,8 +41,12 @@ export function InviteHtmlPreview({
   updatedAt,
   title,
   className,
-  scale = 0.28,
+  scale: legacyScale = 0.28,
+  fit = "cover",
 }: InviteHtmlPreviewProps) {
+  const shellRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+
   const cover = templateCoverSrc({
     thumbnail_media_pid: thumbnailMediaPid,
     document,
@@ -33,9 +54,25 @@ export function InviteHtmlPreview({
   });
   const srcDoc = useMemo(() => inviteSrcDoc(html || "", css || ""), [html, css]);
 
+  useEffect(() => {
+    const el = shellRef.current;
+    if (!el) return;
+    const update = () => {
+      const r = el.getBoundingClientRect();
+      setBox({ w: Math.max(0, r.width), h: Math.max(0, r.height) });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   if (cover) {
     return (
-      <div className={cn("relative h-full w-full overflow-hidden bg-[#ece7df]", className)}>
+      <div
+        ref={shellRef}
+        className={cn("relative h-full w-full overflow-hidden bg-[var(--color-champagne)]", className)}
+      >
         <img src={cover} alt={title || ""} className="h-full w-full object-cover" loading="lazy" />
       </div>
     );
@@ -44,32 +81,42 @@ export function InviteHtmlPreview({
   if (!html?.trim()) {
     return (
       <div
-        className={cn(
-          "flex h-full w-full items-center justify-center bg-[linear-gradient(145deg,#3f2e24,#8a6a3d)] p-4 text-center text-xs text-white/80",
-          className,
-        )}
+        ref={shellRef}
+        className={cn("flex h-full w-full items-center justify-center p-4 text-center", className)}
+        style={{ background: titleGradient(title) }}
       >
-        {title || "Sin vista previa"}
+        <span className="line-clamp-3 text-xs font-semibold tracking-wide text-white/90 drop-shadow">
+          {title || "Sin vista previa"}
+        </span>
       </div>
     );
   }
 
-  // Render full phone viewport then scale down so typography/CSS look correct.
-  const width = 390;
-  const height = 844;
+  const hasBox = box.w > 2 && box.h > 2;
+  const scale = hasBox
+    ? fit === "contain"
+      ? Math.min(box.w / PHONE_W, box.h / PHONE_H)
+      : Math.max(box.w / PHONE_W, box.h / PHONE_H)
+    : legacyScale;
+  const offsetX = hasBox ? (box.w - PHONE_W * scale) / 2 : 0;
+  const offsetY = hasBox ? (box.h - PHONE_H * scale) / 2 : 0;
 
   return (
-    <div className={cn("relative h-full w-full overflow-hidden bg-[#1c1917]", className)}>
+    <div
+      ref={shellRef}
+      className={cn("relative h-full w-full overflow-hidden bg-[#1a1228]", className)}
+    >
       <iframe
         title={title || "Vista previa"}
         srcDoc={srcDoc}
         sandbox=""
         scrolling="no"
-        className="pointer-events-none absolute top-0 left-0 origin-top-left border-0"
+        className="pointer-events-none absolute top-0 left-0 border-0"
         style={{
-          width,
-          height,
-          transform: `scale(${scale})`,
+          width: PHONE_W,
+          height: PHONE_H,
+          transform: `translate(${offsetX}px, ${offsetY}px) scale(${scale})`,
+          transformOrigin: "top left",
         }}
       />
     </div>

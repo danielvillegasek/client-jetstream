@@ -479,7 +479,7 @@ export function CodePanel({
       <textarea
         readOnly
         value={content}
-        className="min-h-0 flex-1 resize-none bg-[#1c1917] p-3 font-mono text-[11px] leading-relaxed text-[#f7f1e8] outline-none"
+        className="min-h-0 flex-1 resize-none bg-[var(--color-ink)] p-3 font-mono text-[11px] leading-relaxed text-white outline-none"
       />
     </div>
   );

@@ -656,6 +656,8 @@ const RUNTIME = `
     if(css.fontSize) el.style.fontSize = css.fontSize;
     if(css.fontWeight) el.style.fontWeight = css.fontWeight;
     if(css.fontFamily) el.style.fontFamily = css.fontFamily;
+    if(css.fontStyle) el.style.fontStyle = css.fontStyle;
+    if(css.textDecoration) el.style.textDecoration = css.textDecoration;
     if(css.borderRadius){
       el.style.borderRadius = css.borderRadius;
       el.style.setProperty('--de-player-radius', css.borderRadius);
@@ -1850,23 +1852,32 @@ const RUNTIME = `
     } catch (eIo) {}
   }
 
+  /** Hide/show scene nodes — style.display beats author .de-cover{display:flex}. */
+  function setSceneNodeVisible(el, visible){
+    if(!el) return;
+    if(visible){
+      el.hidden = false;
+      el.removeAttribute('hidden');
+      el.setAttribute('aria-hidden','false');
+      el.style.removeProperty('display');
+    } else {
+      el.hidden = true;
+      el.setAttribute('hidden','');
+      el.setAttribute('aria-hidden','true');
+      el.style.setProperty('display','none','important');
+    }
+  }
+
   /** Editor switch: jump to invite without waiting for envelope gesture. */
   function forceInviteScene(root, opts){
-    root.removeAttribute('data-de-opening');
+    if(root && root.removeAttribute) root.removeAttribute('data-de-opening');
     var cover = root.querySelector('[data-de-scene="cover"]');
     var invite = root.querySelector('[data-de-scene="invite"]');
-    if(cover){
-      cover.hidden = true;
-      cover.setAttribute('aria-hidden','true');
-      cover.classList.remove('de-leaving');
-    }
-    if(invite){
-      invite.hidden = false;
-      invite.removeAttribute('hidden');
-      invite.setAttribute('aria-hidden','false');
-      invite.classList.remove('de-enter');
-    }
-    root.classList.add('is-open');
+    setSceneNodeVisible(cover, false);
+    if(cover) cover.classList.remove('de-leaving');
+    setSceneNodeVisible(invite, true);
+    if(invite) invite.classList.remove('de-enter');
+    if(root && root.classList) root.classList.add('is-open');
     document.body.classList.add('de-scenes-open');
     document.body.classList.remove('is-locked');
     applyVisualEffects({ burst: false });
@@ -1882,19 +1893,14 @@ const RUNTIME = `
 
   /** Editor switch: back to cover (portada). */
   function forceCoverScene(root, opts){
-    root.removeAttribute('data-de-opening');
-    root.classList.remove('is-open');
+    if(root && root.removeAttribute) root.removeAttribute('data-de-opening');
+    if(root && root.classList) root.classList.remove('is-open');
     var cover = root.querySelector('[data-de-scene="cover"]');
     var invite = root.querySelector('[data-de-scene="invite"]');
-    if(invite){
-      invite.hidden = true;
-      invite.setAttribute('aria-hidden','true');
-      invite.classList.remove('de-enter');
-    }
+    setSceneNodeVisible(invite, false);
+    if(invite) invite.classList.remove('de-enter');
+    setSceneNodeVisible(cover, true);
     if(cover){
-      cover.hidden = false;
-      cover.removeAttribute('hidden');
-      cover.setAttribute('aria-hidden','false');
       cover.classList.remove('de-leaving');
       if(!(opts && opts.skipAnims)) runEnterAnims(cover);
     }
@@ -1906,6 +1912,18 @@ const RUNTIME = `
     positionEditToolbar();
   }
 
+  function applyForcedScene(scene, opts){
+    var roots = document.querySelectorAll('[data-de-block="scenes"]');
+    if(!roots.length){
+      // Legacy/orphan markup: cover+invite without scenes shell.
+      if(!document.querySelector('[data-de-scene="cover"], [data-de-scene="invite"]')) return;
+      roots = [document.body];
+    }
+    roots.forEach(function(root){
+      if(scene === 'invite') forceInviteScene(root, opts);
+      else forceCoverScene(root, opts);
+    });
+  }
   function handleNavClick(ev, root, el){
     ev.preventDefault();
     if(isEditorMode()){
@@ -1971,6 +1989,12 @@ const RUNTIME = `
     var cover = root.querySelector('[data-de-scene="cover"]');
     if(cover && !cover.hidden) runEnterAnims(cover);
   });
+  try {
+    var bootScene = window.__DE_EDITOR_SCENE__;
+    if(bootScene === 'invite' || bootScene === 'cover'){
+      applyForcedScene(bootScene, { skipAnims: true, keepScroll: true });
+    }
+  } catch (eBootSc) {}
 
   function applySelectedBlock(blockId){
     __deSelectedId = blockId ? String(blockId) : null;
@@ -2104,10 +2128,9 @@ const RUNTIME = `
         var keepScene = d.scene === 'invite' ? 'invite' : 'cover';
         document.querySelectorAll('[data-de-block="scenes"]').forEach(function(root){
           scenes(root);
-          // scenes() always boots cover — restore editor scene same turn (no flash / anim replay).
-          if(keepScene === 'invite') forceInviteScene(root, { skipAnims: true });
-          else forceCoverScene(root, { skipAnims: true, keepScroll: true });
         });
+        // scenes() always boots cover — restore editor scene same turn (no flash / anim replay).
+        applyForcedScene(keepScene, { skipAnims: true, keepScroll: true });
         if(keepScene === 'invite'){
           try { window.scrollTo(prevScrollX, prevScrollY); } catch (eScrl) {}
         }
@@ -2185,11 +2208,7 @@ const RUNTIME = `
       return;
     }
     if(d.type !== 'de-force-scene') return;
-    var scene = d.scene === 'invite' ? 'invite' : 'cover';
-    document.querySelectorAll('[data-de-block="scenes"]').forEach(function(root){
-      if(scene === 'invite') forceInviteScene(root);
-      else forceCoverScene(root);
-    });
+    applyForcedScene(d.scene === 'invite' ? 'invite' : 'cover');
   });
   document.querySelectorAll('[data-de-block="countdown"]').forEach(function(el){
     if(el.closest('[data-de-scene="invite"]')) return;
