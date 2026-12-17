@@ -81,7 +81,7 @@ export function MediaLibraryPanel({
   }, [q]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
       <div className="flex shrink-0 items-start justify-between gap-2 border-b border-[var(--color-line)] px-3 py-2.5">
         <div>
           <p className="text-sm font-semibold">
@@ -166,7 +166,7 @@ export function MediaLibraryPanel({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-3">
         {tab === "images" ? (
           listQuery.isLoading ? (
             <p className="text-xs text-[var(--color-muted)]">Cargando biblioteca…</p>

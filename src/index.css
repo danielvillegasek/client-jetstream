@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/hig-app.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -30,6 +31,12 @@
 
   html {
     scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
   }
 
   html,
@@ -75,15 +82,3 @@
   background-size: 22px 22px;
 }
 
-@keyframes marquee {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
-}
-
-@utility animate-marquee {
-  animation: marquee 28s linear infinite;
-}

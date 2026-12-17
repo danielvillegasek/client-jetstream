@@ -1,5 +1,5 @@
 import { ArrowLeft, GripVertical, Plus, Search } from "lucide-react";
-import { useMemo, useState, type DragEvent } from "react";
+import { useMemo, useState, type DragEvent, type ReactNode } from "react";
 
 import {
   ELEMENT_CATEGORIES,
@@ -75,23 +75,23 @@ export function ComponentsDndPanel({
   const searching = q.trim().length > 0;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
       <div className="flex shrink-0 items-start justify-between gap-2 border-b border-[var(--color-line)] px-3 py-2.5">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           {category && !searching ? (
             <button
               type="button"
               onClick={() => setCategory(null)}
               className="mb-0.5 inline-flex items-center gap-1 text-xs font-medium text-[var(--color-muted)] hover:text-[var(--color-ink)]"
             >
-              <ArrowLeft className="size-3.5" />
+              <ArrowLeft className="size-3.5 shrink-0" />
               Elementos
             </button>
           ) : null}
-          <p className="text-sm font-semibold">
+          <p className="truncate text-sm font-semibold">
             {searching ? "Resultados" : categoryMeta?.label || "Elementos"}
           </p>
-          <p className="text-[11px] text-[var(--color-muted)]">
+          <p className="line-clamp-2 text-[11px] text-[var(--color-muted)]">
             {searching
               ? `${searchHits.length} coincidencia${searchHits.length === 1 ? "" : "s"}`
               : categoryMeta?.hint || "Explora por categoría · clic o arrastra al lienzo."}
@@ -100,7 +100,7 @@ export function ComponentsDndPanel({
         {onClose ? (
           <button
             type="button"
-            className="text-xs text-[var(--color-muted)] hover:underline"
+            className="shrink-0 text-xs text-[var(--color-muted)] hover:underline"
             onClick={onClose}
           >
             Cerrar
@@ -109,43 +109,74 @@ export function ComponentsDndPanel({
       </div>
 
       <div className="shrink-0 border-b border-[var(--color-line)] p-3">
-        <label className="relative block">
+        <label className="relative block min-w-0">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--color-muted)]" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar elementos"
-            className="h-9 w-full rounded-full border border-[var(--color-line)] bg-white pr-3 pl-8 text-xs outline-none focus:border-[var(--color-gold)]"
+            className="h-9 w-full min-w-0 rounded-full border border-[var(--color-line)] bg-white pr-3 pl-8 text-xs outline-none focus:border-[var(--color-gold)]"
           />
         </label>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {disabled ? (
-          <p className="mb-3 rounded-lg bg-[var(--color-coral)]/10 px-2.5 py-2 text-xs text-[var(--color-coral)]">
-            HTML avanzado activo — modo visual estructurado pausado.
-          </p>
-        ) : null}
+      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+        <div className="space-y-5 p-3 pb-8">
+          {disabled ? (
+            <p className="rounded-lg bg-[var(--color-coral)]/10 px-2.5 py-2 text-xs text-[var(--color-coral)]">
+              HTML avanzado activo — modo visual estructurado pausado.
+            </p>
+          ) : null}
 
-        {searching ? (
-          <ElementList
-            items={searchHits}
-            disabled={disabled}
-            onAdd={onAdd}
-            onDragStartComponent={onDragStartComponent}
-            onDragEndComponent={onDragEndComponent}
-            empty="Sin coincidencias."
-          />
-        ) : category ? (
-          <div className="space-y-5">
-            {sections.map(({ title, items }) => (
-              <section key={title} className="space-y-2">
-                <div className="flex items-center justify-between gap-2 px-0.5">
-                  <h3 className="text-xs font-semibold text-[var(--color-ink)]">{title}</h3>
-                  <span className="text-[10px] text-[var(--color-muted)]">{items.length}</span>
-                </div>
-                <div className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {items.map((def) => (
+          {searching ? (
+            <ElementList
+              items={searchHits}
+              disabled={disabled}
+              onAdd={onAdd}
+              onDragStartComponent={onDragStartComponent}
+              onDragEndComponent={onDragEndComponent}
+              empty="Sin coincidencias."
+            />
+          ) : category ? (
+            <div className="min-w-0 space-y-5">
+              {sections.map(({ title, items }) => (
+                <section key={title} className="min-w-0 space-y-2">
+                  <div className="flex items-center justify-between gap-2 px-0.5">
+                    <h3 className="min-w-0 truncate text-xs font-semibold text-[var(--color-ink)]">
+                      {title}
+                    </h3>
+                    <span className="shrink-0 text-[10px] text-[var(--color-muted)]">
+                      {items.length}
+                    </span>
+                  </div>
+                  <HScrollRow>
+                    {items.map((def) => (
+                      <ElementCard
+                        key={def.id}
+                        def={def}
+                        disabled={disabled}
+                        onAdd={() => onAdd(def)}
+                        onDragStartComponent={onDragStartComponent}
+                        onDragEndComponent={onDragEndComponent}
+                      />
+                    ))}
+                  </HScrollRow>
+                </section>
+              ))}
+              {sections.length === 0 ? (
+                <p className="text-xs text-[var(--color-muted)]">
+                  Esta categoría aún no tiene piezas.
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="min-w-0 space-y-5">
+              <section className="min-w-0 space-y-2">
+                <h3 className="px-0.5 text-xs font-semibold text-[var(--color-ink)]">
+                  Recomendado para ti
+                </h3>
+                <HScrollRow>
+                  {recommended.map((def) => (
                     <ElementCard
                       key={def.id}
                       def={def}
@@ -155,82 +186,73 @@ export function ComponentsDndPanel({
                       onDragEndComponent={onDragEndComponent}
                     />
                   ))}
+                </HScrollRow>
+              </section>
+
+              <section className="min-w-0 space-y-2">
+                <h3 className="px-0.5 text-xs font-semibold text-[var(--color-ink)]">
+                  Explora las categorías
+                </h3>
+                <div className="grid grid-cols-3 gap-2">
+                  {ELEMENT_CATEGORIES.map((cat) => {
+                    const count = elementsInCategory(cat.id).length;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setCategory(cat.id)}
+                        className="group flex min-w-0 flex-col items-center gap-1.5 rounded-2xl border border-[var(--color-line)] bg-white p-2 text-center transition hover:border-[var(--color-gold)]/50 hover:shadow-sm"
+                      >
+                        <span
+                          className={cn(
+                            "flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-lg text-white shadow-sm",
+                            cat.tint,
+                          )}
+                        >
+                          <i className={cat.icon} aria-hidden />
+                        </span>
+                        <span className="line-clamp-2 w-full text-[10px] font-semibold leading-tight text-[var(--color-ink)]">
+                          {cat.label}
+                        </span>
+                        <span className="text-[9px] text-[var(--color-muted)]">{count}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </section>
-            ))}
-            {sections.length === 0 ? (
-              <p className="text-xs text-[var(--color-muted)]">Esta categoría aún no tiene piezas.</p>
-            ) : null}
-          </div>
-        ) : (
-          <div className="space-y-5">
-            <section className="space-y-2">
-              <div className="flex items-center justify-between px-0.5">
-                <h3 className="text-xs font-semibold text-[var(--color-ink)]">Recomendado para ti</h3>
-              </div>
-              <div className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {recommended.map((def) => (
-                  <ElementCard
-                    key={def.id}
-                    def={def}
-                    disabled={disabled}
-                    onAdd={() => onAdd(def)}
-                    onDragStartComponent={onDragStartComponent}
-                    onDragEndComponent={onDragEndComponent}
-                  />
-                ))}
-              </div>
-            </section>
 
-            <section className="space-y-2">
-              <h3 className="px-0.5 text-xs font-semibold text-[var(--color-ink)]">
-                Explora las categorías
-              </h3>
-              <div className="grid grid-cols-3 gap-2">
-                {ELEMENT_CATEGORIES.map((cat) => {
-                  const count = elementsInCategory(cat.id).length;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setCategory(cat.id)}
-                      className="group flex flex-col items-center gap-1.5 rounded-2xl border border-[var(--color-line)] bg-white p-2.5 text-center transition hover:border-[var(--color-gold)]/50 hover:shadow-sm"
-                    >
-                      <span
-                        className={cn(
-                          "flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br text-xl text-white shadow-sm",
-                          cat.tint,
-                        )}
-                      >
-                        <i className={cat.icon} aria-hidden />
-                      </span>
-                      <span className="line-clamp-2 text-[10px] font-semibold leading-tight text-[var(--color-ink)]">
-                        {cat.label}
-                      </span>
-                      <span className="text-[9px] text-[var(--color-muted)]">{count}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
+              <section className="min-w-0 space-y-2">
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <h3 className="min-w-0 truncate text-xs font-semibold text-[var(--color-ink)]">
+                    Todos los elementos
+                  </h3>
+                  <span className="shrink-0 text-[10px] text-[var(--color-muted)]">
+                    {INVITE_COMPONENT_CATALOG.length}
+                  </span>
+                </div>
+                <ElementList
+                  items={INVITE_COMPONENT_CATALOG}
+                  disabled={disabled}
+                  onAdd={onAdd}
+                  onDragStartComponent={onDragStartComponent}
+                  onDragEndComponent={onDragEndComponent}
+                />
+              </section>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
-            <section className="space-y-2">
-              <div className="flex items-center justify-between px-0.5">
-                <h3 className="text-xs font-semibold text-[var(--color-ink)]">Todos los elementos</h3>
-                <span className="text-[10px] text-[var(--color-muted)]">
-                  {INVITE_COMPONENT_CATALOG.length}
-                </span>
-              </div>
-              <ElementList
-                items={INVITE_COMPONENT_CATALOG}
-                disabled={disabled}
-                onAdd={onAdd}
-                onDragStartComponent={onDragStartComponent}
-                onDragEndComponent={onDragEndComponent}
-              />
-            </section>
-          </div>
-        )}
+/** Isolated horizontal carousel — won't widen the vertical panel scroll. */
+function HScrollRow({ children }: { children: ReactNode }) {
+  return (
+    <div className="min-w-0 overflow-hidden">
+      <div className="flex gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {children}
+        <span className="w-1 shrink-0" aria-hidden />
       </div>
     </div>
   );
@@ -255,7 +277,7 @@ function ElementList({
     return <p className="px-1 text-xs text-[var(--color-muted)]">{empty ?? "Sin elementos."}</p>;
   }
   return (
-    <div className="grid gap-1">
+    <div className="grid min-w-0 gap-1">
       {items.map((def) => (
         <ComponentRow
           key={def.id}
@@ -348,7 +370,7 @@ function ComponentRow({
       onDragStart={onDragStart}
       onDragEnd={() => onDragEndComponent?.()}
       className={cn(
-        "group flex w-full items-center gap-2 rounded-xl border border-transparent bg-white/75 px-1.5 py-1.5 text-left transition",
+        "group flex w-full min-w-0 max-w-full items-center gap-2 rounded-xl border border-transparent bg-white/75 px-1.5 py-1.5 text-left transition",
         disabled
           ? "pointer-events-none opacity-50"
           : "cursor-grab hover:border-[var(--color-gold)]/50 hover:bg-white hover:shadow-sm active:cursor-grabbing",
@@ -360,7 +382,7 @@ function ComponentRow({
         type="button"
         disabled={disabled}
         onClick={onAdd}
-        className="min-w-0 flex-1 text-left"
+        className="min-w-0 flex-1 overflow-hidden text-left"
         title="Clic para agregar al diseño"
       >
         <span className="block truncate text-xs font-semibold text-[var(--color-ink)]">

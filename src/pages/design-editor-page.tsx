@@ -99,7 +99,7 @@ const TOOLS: { id: ToolId; label: string; icon: string }[] = [
   { id: "layers", label: "Capas", icon: "ri-stack-line" },
   { id: "components", label: "Elementos", icon: "ri-shape-line" },
   { id: "uploads", label: "Subidos", icon: "ri-upload-cloud-2-line" },
-  { id: "variables", label: "Vars", icon: "ri-braces-line" },
+  { id: "variables", label: "Variables", icon: "ri-braces-line" },
   { id: "effects", label: "Efectos", icon: "ri-sparkling-2-line" },
   { id: "screen", label: "Pantalla", icon: "ri-sliders-horizontal-line" },
   { id: "guests", label: "Invitados", icon: "ri-group-line" },
@@ -1546,20 +1546,19 @@ export function DesignEditorPage() {
   }, []);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--color-champagne)] text-[var(--color-ink)]">
-      {/* Top Bar */}
-      <header className="flex h-12 shrink-0 flex-wrap items-center gap-2 bg-[var(--color-ink)] px-3 text-white">
+    <div className="hig-app flex h-dvh flex-col overflow-hidden bg-[var(--color-ivory)] text-[var(--color-ink)]">
+      <header className="hig-bar flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-3">
         <button
           type="button"
           onClick={() => void navigate("/app")}
-          className="flex size-8 items-center justify-center rounded-lg hover:bg-white/10"
+          className="hig-icon flex size-11 items-center justify-center rounded-lg hover:bg-[var(--hig-fill)]"
           aria-label="Inicio"
           title="Volver al estudio"
         >
           <i className="ri-home-5-line text-lg" />
         </button>
 
-        <div className="inline-flex rounded-lg bg-white/10 p-0.5 text-xs" role="group" aria-label="Modo">
+        <div className="inline-flex rounded-lg bg-[var(--hig-fill)] p-0.5 text-[15px]" role="group" aria-label="Modo">
           <ModeChip
             active={viewMode === "edit"}
             onClick={() => {
@@ -1582,7 +1581,7 @@ export function DesignEditorPage() {
           </ModeChip>
         </div>
 
-        <div className="hidden rounded-lg bg-white/10 p-0.5 sm:inline-flex" role="group" aria-label="Dispositivo">
+        <div className="hidden rounded-lg bg-[var(--hig-fill)] p-0.5 sm:inline-flex" role="group" aria-label="Dispositivo">
           {(
             [
               ["phone", "ri-smartphone-line", "Móvil"],
@@ -1597,8 +1596,10 @@ export function DesignEditorPage() {
               title={lbl}
               aria-label={lbl}
               className={cn(
-                "flex size-7 items-center justify-center rounded-md",
-                device === id ? "bg-[var(--color-gold)] text-[var(--color-ink)]" : "hover:bg-white/10",
+                "hig-icon flex size-11 items-center justify-center rounded-md",
+                device === id
+                  ? "bg-[var(--color-ink)] text-[var(--color-champagne)]"
+                  : "hover:bg-[var(--hig-fill)]",
               )}
             >
               <i className={icon} />
@@ -1606,16 +1607,16 @@ export function DesignEditorPage() {
           ))}
         </div>
 
-        <div className="hidden items-center gap-0.5 rounded-lg bg-white/10 p-0.5 sm:inline-flex">
+        <div className="hidden items-center gap-0.5 rounded-lg bg-[var(--hig-fill)] p-0.5 sm:inline-flex">
           <button
             type="button"
             disabled={!docHistory.canUndo}
             onClick={undoInviteDoc}
             title="Deshacer (Ctrl+Z)"
             aria-label="Deshacer"
-            className="flex size-7 items-center justify-center rounded-md hover:bg-white/10 disabled:opacity-35"
+            className="hig-icon flex size-11 items-center justify-center rounded-md hover:bg-[var(--color-paper)] disabled:opacity-35"
           >
-            <Undo2 className="size-3.5" />
+            <Undo2 className="size-4" />
           </button>
           <button
             type="button"
@@ -1623,9 +1624,29 @@ export function DesignEditorPage() {
             onClick={redoInviteDoc}
             title="Rehacer (Ctrl+Y)"
             aria-label="Rehacer"
-            className="flex size-7 items-center justify-center rounded-md hover:bg-white/10 disabled:opacity-35"
+            className="hig-icon flex size-11 items-center justify-center rounded-md hover:bg-[var(--color-paper)] disabled:opacity-35"
           >
-            <Redo2 className="size-3.5" />
+            <Redo2 className="size-4" />
+          </button>
+        </div>
+
+        <div className="hidden items-center gap-0.5 sm:inline-flex" role="group" aria-label="Zoom">
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.max(40, z - 8))}
+            className="hig-icon flex size-11 items-center justify-center rounded-md hover:bg-[var(--hig-fill)]"
+            aria-label="Alejar"
+          >
+            −
+          </button>
+          <span className="w-12 text-center text-[13px] font-medium tabular-nums">{zoom}%</span>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.min(130, z + 8))}
+            className="hig-icon flex size-11 items-center justify-center rounded-md hover:bg-[var(--hig-fill)]"
+            aria-label="Acercar"
+          >
+            +
           </button>
         </div>
 
@@ -1636,14 +1657,15 @@ export function DesignEditorPage() {
             markDirty();
           }}
           placeholder="Nombre del evento"
-          className="mx-auto max-w-[26%] min-w-[7rem] truncate rounded-md bg-transparent px-2 py-1 text-center text-sm font-medium outline-none hover:bg-white/10 focus:bg-white/15"
+          className="mx-auto max-w-[26%] min-w-[7rem] truncate rounded-md bg-transparent px-2 py-1 text-center text-[17px] font-semibold leading-[22px] outline-none hover:bg-[var(--hig-fill)] focus:bg-[var(--hig-fill)]"
         />
 
         <button
           type="button"
           onClick={() => setReloadNonce((n) => n + 1)}
-          className="rounded-lg px-2 py-1 text-sm hover:bg-white/10"
+          className="hig-icon flex size-11 items-center justify-center rounded-lg hover:bg-[var(--hig-fill)]"
           title="Recargar vista previa"
+          aria-label="Recargar vista previa"
         >
           <i className="ri-refresh-line" />
         </button>
@@ -1653,16 +1675,22 @@ export function DesignEditorPage() {
             href={project.public_path}
             target="_blank"
             rel="noreferrer"
-            className="hidden rounded-lg px-2 py-1 text-xs hover:bg-white/10 lg:inline"
+            className="hidden rounded-lg px-2 py-1 text-[15px] text-[var(--color-gold-deep)] hover:bg-[var(--hig-fill)] lg:inline"
             title="Abrir página pública"
           >
             /e/{previewSlug}
           </a>
         ) : null}
 
-        {saveMsg ? <span className="text-xs text-[var(--color-gold)]">{saveMsg}</span> : null}
+        {saveMsg ? (
+          <span className="inline-flex items-center gap-1 text-[13px] text-[var(--color-ink-soft)]">
+            <i className="ri-checkbox-circle-line text-[var(--color-gold)]" aria-hidden />
+            {saveMsg}
+          </span>
+        ) : null}
         {saveError ? (
-          <span className="max-w-[10rem] truncate text-xs text-red-300" title={saveError}>
+          <span className="inline-flex max-w-[14rem] items-center gap-1 truncate text-[13px] text-[var(--color-coral)]" title={saveError}>
+            <i className="ri-error-warning-line" aria-hidden />
             {saveError}
           </span>
         ) : null}
@@ -1672,21 +1700,26 @@ export function DesignEditorPage() {
           disabled={!dirty || saveMutation.isPending}
           onClick={() => saveMutation.mutate()}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition",
+            "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-[15px] font-semibold transition",
             dirty
-              ? "bg-[var(--color-gold)] text-[var(--color-ink)] shadow-sm"
-              : "bg-white/10 text-white/55",
+              ? "hig-primary shadow-sm"
+              : "border border-[var(--color-line)] bg-[var(--color-paper)] text-[var(--color-muted)]",
           )}
           title="Guardar (Ctrl+S)"
         >
           <i className={saveMutation.isPending ? "ri-loader-4-line animate-spin" : "ri-save-line"} />
-          {saveMutation.isPending ? "Guardando…" : dirty ? "Guardar *" : "Guardado"}
+          {saveMutation.isPending ? "Guardando…" : dirty ? "Guardar" : "Guardado"}
         </button>
 
         <button
           type="button"
           onClick={() => setShareOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-[var(--color-champagne)] hover:bg-white/20"
+          className={cn(
+            "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-[15px] font-semibold",
+            dirty
+              ? "border border-[var(--color-line)] bg-[var(--color-paper)] hover:bg-[var(--hig-fill)]"
+              : "hig-primary",
+          )}
         >
           <i className="ri-share-forward-line" />
           Compartir
@@ -1696,8 +1729,8 @@ export function DesignEditorPage() {
       {/* Main Studio Area */}
       <div className="flex min-h-0 flex-1">
         {/* Left Icon Rail + Drawer */}
-        <aside className="flex shrink-0 border-r border-[var(--color-line)] bg-white">
-          <nav className="flex w-16 flex-col items-center gap-1 overflow-y-auto py-3">
+        <aside className="hig-bar flex min-h-0 shrink-0 border-r border-[var(--color-line)]">
+          <nav className="flex w-20 shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto py-3">
             {TOOLS.map((t) => (
               <button
                 key={t.id}
@@ -1709,8 +1742,10 @@ export function DesignEditorPage() {
                     setPanelOpen(true);
                   }
                 }}
+                title={t.label}
+                aria-pressed={tool === t.id && panelOpen}
                 className={cn(
-                  "flex w-14 flex-col items-center gap-0.5 rounded-xl px-1 py-2 text-[10px] font-medium transition",
+                  "flex w-[4.5rem] flex-col items-center gap-0.5 rounded-xl px-1 py-2 text-[12px] font-medium leading-4 transition",
                   tool === t.id && panelOpen
                     ? "bg-[var(--color-champagne)] text-[var(--color-ink)] shadow-xs"
                     : "text-[var(--color-muted)] hover:bg-[var(--color-ivory)]",
@@ -1723,16 +1758,8 @@ export function DesignEditorPage() {
           </nav>
 
           {panelOpen ? (
-            <div className="relative flex w-[20rem] flex-col border-l border-[var(--color-line)] bg-[var(--color-ivory)]">
-              <button
-                type="button"
-                onClick={() => setPanelOpen(false)}
-                className="absolute top-1/2 -right-3 z-10 flex size-6 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--color-line)] bg-white text-[var(--color-muted)] shadow"
-                aria-label="Ocultar panel"
-              >
-                <i className="ri-arrow-left-s-line" />
-              </button>
-              <div className="min-h-0 flex-1">
+            <div className="relative flex h-full w-[20rem] min-w-0 flex-col overflow-hidden border-l border-[var(--color-line)] bg-[var(--color-ivory)]">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 {tool === "layers" ? (
                   <LayersDndPanel
                     document={inviteDoc}
@@ -1925,15 +1952,16 @@ export function DesignEditorPage() {
                 [
                   ["cover", "Portada"],
                   ["invite", "Contenido"],
-                  ["share", "Compartir OG"],
+                  ["share", "Compartir"],
                 ] as const
               ).map(([sc, lbl]) => (
                 <button
                   key={sc}
                   type="button"
                   onClick={() => goScene(sc)}
+                  aria-pressed={scene === sc}
                   className={cn(
-                    "rounded-full px-3 py-1 text-[11px] font-semibold transition",
+                    "inline-flex min-h-11 items-center rounded-full px-3 text-[15px] font-semibold transition",
                     scene === sc
                       ? "bg-[var(--color-ink)] text-[var(--color-champagne)]"
                       : "text-[var(--color-muted)] hover:text-[var(--color-ink)]",
@@ -1966,7 +1994,7 @@ export function DesignEditorPage() {
                     target: { parentId: null, index: sc?.blocks.length ?? 0 },
                   });
                 }}
-                className="inline-flex items-center gap-1 rounded-full bg-[var(--color-gold)] px-3 py-1 text-[11px] font-bold text-[var(--color-ink)] shadow-xs hover:brightness-95"
+                className="inline-flex min-h-11 items-center gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-paper)] px-3 py-1 text-[15px] font-semibold hover:bg-[var(--hig-fill)]"
               >
                 <i className="ri-add-line text-sm" />
                 Agregar bloque
@@ -2093,7 +2121,7 @@ export function DesignEditorPage() {
                 {scene === "cover"
                   ? "Portada"
                   : scene === "share"
-                    ? "Compartir OG"
+                    ? "Compartir"
                     : "Contenido"}
               </strong>
               {scene !== "share" ? ` · ${activeBlocksCount} bloques` : ""}
@@ -2105,25 +2133,7 @@ export function DesignEditorPage() {
                 </>
               ) : null}
             </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.max(40, z - 8))}
-                className="rounded px-2 py-1 hover:bg-[var(--color-champagne)]"
-                aria-label="Alejar"
-              >
-                −
-              </button>
-              <span className="w-10 text-center font-medium text-[var(--color-ink)]">{zoom}%</span>
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.min(130, z + 8))}
-                className="rounded px-2 py-1 hover:bg-[var(--color-champagne)]"
-                aria-label="Acercar"
-              >
-                +
-              </button>
-            </div>
+            <span className="text-[13px] text-[var(--color-muted)]">{zoom}%</span>
           </footer>
         </section>
 
@@ -2514,7 +2524,9 @@ function ModeChip({
       onClick={onClick}
       className={cn(
         "rounded-md px-2.5 py-1 font-medium transition",
-        active ? "bg-[var(--color-gold)] text-[var(--color-ink)]" : "hover:bg-white/10",
+        active
+          ? "bg-[var(--color-ink)] text-[var(--color-champagne)]"
+          : "hover:bg-[var(--color-paper)]",
       )}
     >
       {children}

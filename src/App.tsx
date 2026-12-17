@@ -13,7 +13,7 @@ function PublicOnly({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[var(--color-paper)] text-sm text-[var(--color-muted)]">
+      <div className="hig-app flex min-h-dvh items-center justify-center bg-[var(--color-ivory)] text-[17px] leading-[22px] text-[var(--color-muted)]">
         Cargando…
       </div>
     );

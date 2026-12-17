@@ -1,4 +1,5 @@
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -310,7 +311,7 @@ export function LayersDndPanel({
   }
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col">
+    <div className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
       <div className="flex shrink-0 items-start justify-between gap-2 border-b border-[var(--color-line)] px-3 py-2.5">
         <div>
           <p className="text-sm font-semibold">Capas</p>
@@ -321,7 +322,7 @@ export function LayersDndPanel({
         {onClose ? (
           <button
             type="button"
-            className="text-xs text-[var(--color-muted)] hover:underline"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 text-[15px] font-semibold text-[var(--color-ink)] hover:bg-[var(--hig-fill)]"
             onClick={onClose}
           >
             Cerrar
@@ -359,7 +360,7 @@ export function LayersDndPanel({
       </div>
 
       <div
-        className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2"
+        className="min-h-0 min-w-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto overscroll-contain p-2"
         onDragOver={allowDragOver}
         onDragLeave={() => setOverTarget(null)}
         onDrop={(e) => {
@@ -383,7 +384,7 @@ export function LayersDndPanel({
               onClick={() =>
                 onQuickAddAt({ parentId: null, index: activeScreen.blocks.length })
               }
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--color-champagne)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-gold)]"
+              className="inline-flex min-h-11 items-center gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-paper)] px-3 text-[15px] font-semibold text-[var(--color-ink)] hover:bg-[var(--hig-fill)]"
             >
               <Plus className="size-3" />
               Agregar
@@ -396,7 +397,7 @@ export function LayersDndPanel({
         ) : scene === "share" ? (
           <p className="px-2 text-xs text-[var(--color-muted)]">
             Vista de tarjeta WhatsApp y navegador. Edita título, descripción y miniatura en{" "}
-            <strong>Vars</strong>.
+            <strong>Variables</strong>.
           </p>
         ) : !activeScreen ? (
           <p className="px-2 text-xs text-[var(--color-muted)]">Sin pantalla.</p>
@@ -603,13 +604,24 @@ function ScreenRow({
       className={cn(
         "flex items-center gap-1 rounded-xl border px-2 py-1.5 transition",
         active
-          ? "border-[var(--color-gold)] bg-white shadow-sm"
-          : "border-[var(--color-line)] bg-white/60 hover:bg-white",
+          ? "border-[var(--color-ink)] bg-[var(--color-paper)] shadow-sm"
+          : "border-[var(--color-line)] bg-[var(--hig-fill)] hover:bg-[var(--color-paper)]",
       )}
     >
-      <button type="button" onClick={onClick} className="min-w-0 flex-1 text-left">
+      <button
+        type="button"
+        onClick={onClick}
+        aria-current={active ? "true" : undefined}
+        className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
+      >
+        {active ? (
+          <Check className="size-4 shrink-0 text-[var(--color-ink)]" aria-hidden />
+        ) : (
+          <span className="size-4 shrink-0" aria-hidden />
+        )}
+        <span className="min-w-0 flex-1">
         <span className="flex items-center justify-between gap-2">
-          <span className="truncate text-xs font-semibold text-[var(--color-ink)]">{label}</span>
+          <span className="truncate text-[15px] font-semibold text-[var(--color-ink)]">{label}</span>
           {count != null ? (
             <span className="shrink-0 rounded-full bg-[var(--color-champagne)] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-[var(--color-ink)]">
               {count}
@@ -617,8 +629,9 @@ function ScreenRow({
           ) : null}
         </span>
         {hint ? (
-          <span className="block truncate text-[10px] text-[var(--color-muted)]">{hint}</span>
+          <span className="block truncate text-[13px] text-[var(--color-muted)]">{hint}</span>
         ) : null}
+        </span>
       </button>
       {onConfigure ? (
         <button
@@ -629,9 +642,9 @@ function ScreenRow({
           }}
           title={`Configurar ${label}`}
           aria-label={`Configurar ${label}`}
-          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-[var(--color-muted)] hover:bg-[var(--color-champagne)] hover:text-[var(--color-ink)]"
+          className="flex size-11 shrink-0 items-center justify-center rounded-lg text-[var(--color-muted)] hover:bg-[var(--hig-fill)] hover:text-[var(--color-ink)]"
         >
-          <Settings2 className="size-3.5" />
+          <Settings2 className="size-4" />
         </button>
       ) : null}
     </div>
@@ -767,8 +780,8 @@ function BlockRow({
       className={cn(
         "group flex items-center gap-1 rounded-lg border px-1 py-1 transition",
         selected
-          ? "border-[var(--color-gold)] bg-white shadow-sm"
-          : "border-transparent bg-white/75 hover:border-[var(--color-line)] hover:bg-white",
+          ? "border-[var(--color-ink)] bg-[var(--color-paper)] shadow-sm"
+          : "border-transparent bg-[var(--color-paper)] hover:border-[var(--color-line)]",
         dragging && "opacity-40",
         hidden && "opacity-55",
         dropIntoActive && "border-[var(--color-gold)] bg-[var(--color-gold)]/15 ring-1 ring-[var(--color-gold)]",
