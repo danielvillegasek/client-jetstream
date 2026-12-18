@@ -7,9 +7,11 @@ import {
   Copy,
   Eye,
   EyeOff,
+  ImagePlus,
   Plus,
   RotateCcw,
   Trash2,
+  X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -60,12 +62,26 @@ const BLOCK_TYPE_TITLE: Record<string, string> = {
   mascot: "Mascota",
   portalOpen: "Portal circular",
   container: "Contenedor",
+  boardingPass: "Boleto de destino",
+  posterWord: "Cartel tipográfico",
+  heroMotif: "Motivo de portada",
+  stoneArch: "Arco de cantera",
+  waxEnvelope: "Sobre con lacre",
+  saveTheDate: "Save the date",
+  rsvpCard: "Confirmación",
+  lodging: "Hospedaje y traslados",
+  giftTable: "Mesa universal",
+  cashFund: "Fondo",
+  guestPass: "Pase de invitado",
+  dressSplit: "Vestimenta partida",
+  privateGate: "Entrada privada",
 };
 
 const WA_VARS = ["{{name}}", "{{event}}", "{{link}}"] as const;
 
 type BlockInspectorPanelProps = {
   block: InviteBlock | null;
+  palette?: string[];
   kind: DeEditKind | null;
   path: string | null;
   screens: { id: string; label: string }[];
@@ -97,6 +113,7 @@ type BlockInspectorPanelProps = {
 /** Right rail — full InviteBlock + NairiConfig inspector with box model, actions, and animations. */
 export function BlockInspectorPanel({
   block,
+  palette = [],
   kind,
   path,
   screens,
@@ -130,13 +147,7 @@ export function BlockInspectorPanel({
       : "Bloque";
 
   const style: DeElementStyle = block?.style ?? {};
-  const canReplaceImage =
-    Boolean(onOpenReplace) &&
-    (kind === "hero" ||
-      block?.type === "image" ||
-      block?.type === "mascot" ||
-      block?.type === "envelopeArt" ||
-      block?.type === "portalOpen");
+  const opacity = Math.round(Number(style.opacity ?? 1) * 100);
 
   function patchStyle(partial: Partial<DeElementStyle>) {
     if (!block) return;
@@ -154,28 +165,29 @@ export function BlockInspectorPanel({
   }
 
   return (
-    <aside className="flex h-full min-h-0 w-full flex-col border-l border-[var(--color-line)] bg-white">
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--color-line)] px-3 py-2">
+    <div className="flex h-full min-h-0 w-full flex-col gap-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-1 px-1">
         <div className="min-w-0">
-          <h2 className="truncate text-sm font-semibold">Editar · {title}</h2>
-          {block ? (
-            <p className="truncate font-mono text-[10px] text-[var(--color-muted)]">
-              {block.bind ? `bind: ${block.bind}` : block.id}
-            </p>
-          ) : null}
+          <p className="text-xs font-semibold tracking-wider text-[var(--color-muted)] uppercase">Capa seleccionada</p>
+          <h2 className="mt-0.5 truncate text-[15px] font-semibold">{title}</h2>
         </div>
+        {block ? (
+          <span title={block.bind || block.id} className="ml-auto max-w-[30%] truncate rounded-full border border-[var(--color-line)] bg-[var(--shell-field)] px-2 py-0.5 font-mono text-xs text-[var(--shell-link)]">
+            {block.bind?.split(".").pop() || block.type}
+          </span>
+        ) : null}
         <button
           type="button"
           onClick={onClose}
-          className="shrink-0 rounded-md px-2 py-1 text-xs text-[var(--color-muted)] hover:bg-[var(--color-champagne)]"
+          aria-label="Deseleccionar capa"
+          className="editor-icon grid size-8 shrink-0 place-items-center rounded-full text-[var(--color-muted)] hover:bg-[var(--color-champagne)]"
         >
-          Cerrar
+          <X size={16} />
         </button>
       </div>
 
       {block ? (
-        <div className="flex shrink-0 items-center justify-between gap-1 border-b border-[var(--color-line)] bg-[var(--color-ivory)] px-3 py-1.5">
-          <div className="flex items-center gap-1">
+        <div className="editor-block-actions flex shrink-0 items-center justify-between gap-1 border border-[var(--color-line)] bg-[var(--shell-field)]">
             {onMoveDir ? (
               <>
                 <button
@@ -183,7 +195,8 @@ export function BlockInspectorPanel({
                   disabled={!canUp}
                   onClick={() => onMoveDir(-1)}
                   title="Subir"
-                  className="rounded-md p-1.5 text-[var(--color-ink)] hover:bg-white disabled:opacity-30"
+                  aria-label="Subir capa"
+                  className="p-1.5 text-[var(--color-ink)] hover:bg-white disabled:opacity-30"
                 >
                   <ArrowUp className="size-3.5" />
                 </button>
@@ -192,7 +205,8 @@ export function BlockInspectorPanel({
                   disabled={!canDown}
                   onClick={() => onMoveDir(1)}
                   title="Bajar"
-                  className="rounded-md p-1.5 text-[var(--color-ink)] hover:bg-white disabled:opacity-30"
+                  aria-label="Bajar capa"
+                  className="p-1.5 text-[var(--color-ink)] hover:bg-white disabled:opacity-30"
                 >
                   <ArrowDown className="size-3.5" />
                 </button>
@@ -203,45 +217,26 @@ export function BlockInspectorPanel({
                 type="button"
                 onClick={onDuplicate}
                 title="Duplicar (Ctrl+D)"
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium hover:bg-white"
+                aria-label="Duplicar capa"
               >
-                <Copy className="size-3" />
-                Duplicar
+                <Copy size={16} />
               </button>
             ) : null}
             <button
               type="button"
               onClick={() => onPatchBlock({ visible: block.visible === false ? true : false })}
               title={block.visible === false ? "Mostrar" : "Ocultar"}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium hover:bg-white"
+              aria-label={block.visible === false ? "Mostrar capa" : "Ocultar capa"}
             >
-              {block.visible === false ? (
-                <>
-                  <Eye className="size-3" /> Mostrar
-                </>
-              ) : (
-                <>
-                  <EyeOff className="size-3" /> Ocultar
-                </>
-              )}
+              {block.visible === false ? <Eye size={16} /> : <EyeOff size={16} />}
             </button>
-            {canReplaceImage ? (
-              <button
-                type="button"
-                onClick={onOpenReplace}
-                className="inline-flex items-center gap-1 rounded-md bg-[var(--color-gold)] px-2 py-1 text-[11px] font-bold text-white hover:brightness-95"
-              >
-                <i className="ri-image-edit-line" />
-                Reemplazar
-              </button>
-            ) : null}
-          </div>
           {onRemove ? (
             <button
               type="button"
               onClick={onRemove}
               title="Eliminar (Supr)"
-              className="rounded-md p-1.5 text-[var(--color-coral)] hover:bg-[var(--color-coral)]/10"
+              aria-label="Eliminar capa"
+              className="p-1.5 text-[var(--color-coral)] hover:bg-[var(--color-coral)]/10"
             >
               <Trash2 className="size-3.5" />
             </button>
@@ -249,7 +244,34 @@ export function BlockInspectorPanel({
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 text-xs">
+      <div key={block?.id} className="editor-properties min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain text-xs">
+        {block ? (
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[13px] font-semibold">Acabado y color</h3>
+              <span className="truncate font-mono text-[var(--color-muted)]">{style.background || "Original"}</span>
+            </div>
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Color de fondo">
+              {Array.from(new Set(palette)).map((color) => (
+                <button key={color} type="button" title={color} aria-label={`Fondo ${color}`}
+                  className="editor-swatch grid place-items-center rounded-full" aria-pressed={style.background === color}
+                  onClick={() => patchStyle({ background: color })}>
+                  <span className="size-7 rounded-full border border-black/15" style={{ backgroundColor: color }} />
+                </button>
+              ))}
+              <button type="button" className="editor-swatch grid place-items-center rounded-full text-[var(--color-muted)]"
+                title="Quitar fondo" aria-label="Quitar fondo" onClick={() => patchStyle({ background: "" })}>
+                <RotateCcw size={15} />
+              </button>
+            </div>
+            <label className="block">
+              <span className="flex items-center justify-between font-medium">Opacidad <span className="font-mono">{opacity}%</span></span>
+              <input type="range" min="0" max="100" value={opacity} aria-label="Opacidad" aria-valuetext={`${opacity}%`}
+                className="block w-full accent-[var(--shell-accent)]"
+                onChange={(e) => patchStyle({ opacity: String(Number(e.target.value) / 100) })} />
+            </label>
+          </section>
+        ) : null}
         {/* --- Type-specific content fields --- */}
         {block?.type === "container" ? (
           <ContainerFields block={block} patchProps={patchProps} />
@@ -549,9 +571,9 @@ export function BlockInspectorPanel({
               <button
                 type="button"
                 onClick={onOpenReplace}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[var(--color-gold)] text-sm font-bold text-white shadow-sm hover:brightness-95"
+                className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--shell-fill)] text-[13px] font-semibold"
               >
-                <i className="ri-image-edit-line text-base" />
+                <ImagePlus size={16} />
                 Reemplazar imagen
               </button>
             ) : null}
@@ -578,11 +600,14 @@ export function BlockInspectorPanel({
                     ? "images.mascot"
                     : "images.hero";
               return (
-                <MediaPicker
-                  label={imgPath === "images.mascot" ? "Foto mascota / personaje" : "Imagen"}
-                  value={String(getByPath(nairi, imgPath) ?? "")}
-                  onChange={(url) => onNairi(setByPath(nairi, imgPath, url))}
-                />
+                <details className="space-y-2">
+                  <summary>URL y biblioteca</summary>
+                  <MediaPicker
+                    label={imgPath === "images.mascot" ? "Foto mascota / personaje" : "Imagen"}
+                    value={String(getByPath(nairi, imgPath) ?? "")}
+                    onChange={(url) => onNairi(setByPath(nairi, imgPath, url))}
+                  />
+                </details>
               );
             })()}
           </div>
@@ -703,24 +728,22 @@ export function BlockInspectorPanel({
 
         {/* --- Block click action --- */}
         {block ? (
-          <div className="space-y-2 border-t border-[var(--color-line)] pt-3">
-            <p className="font-semibold tracking-wider text-[var(--color-muted)] uppercase">
-              Al hacer clic (en vista previa / público)
-            </p>
+          <details className="space-y-2">
+            <summary>Acción al tocar</summary>
             <ActionFields
               value={block.action}
               screens={screens}
               onChange={(action) => onPatchBlock({ action })}
             />
-          </div>
+          </details>
         ) : null}
 
         {/* --- Block styling & Box model --- */}
         {block ? (
           <div className="space-y-3 border-t border-[var(--color-line)] pt-3">
             <div className="flex items-center justify-between">
-              <p className="font-semibold tracking-wider text-[var(--color-muted)] uppercase">
-                Diseño y caja
+              <p className="text-[13px] font-semibold">
+                Tamaño y diseño
               </p>
               <button
                 type="button"
@@ -728,11 +751,19 @@ export function BlockInspectorPanel({
                 title="Resetear estilos"
                 className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[var(--color-muted)] hover:bg-[var(--color-champagne)]"
               >
-                <RotateCcw className="size-3" /> Reset
+                <RotateCcw className="size-3" /> Reiniciar
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
+              <Field label="Ancho">
+                <input className={inputCls} value={style.width ?? ""} placeholder="Auto" onChange={(e) => patchStyle({ width: e.target.value })} />
+              </Field>
+              <Field label="Alto">
+                <input className={inputCls} value={style.height ?? ""} placeholder="Auto" onChange={(e) => patchStyle({ height: e.target.value })} />
+              </Field>
+            </div>
+            <div className="grid gap-2">
               <ColorInput
                 label="Color texto"
                 value={style.color ?? ""}
@@ -839,7 +870,7 @@ export function BlockInspectorPanel({
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <Field label="Margin">
+              <Field label="Margen">
                 <input
                   className={`${inputCls} font-mono`}
                   value={style.margin ?? ""}
@@ -847,7 +878,7 @@ export function BlockInspectorPanel({
                   onChange={(e) => patchStyle({ margin: e.target.value })}
                 />
               </Field>
-              <Field label="Padding">
+              <Field label="Relleno">
                 <input
                   className={`${inputCls} font-mono`}
                   value={style.padding ?? ""}
@@ -887,7 +918,7 @@ export function BlockInspectorPanel({
           />
         ) : null}
       </div>
-    </aside>
+    </div>
   );
 }
 
@@ -1591,7 +1622,7 @@ function ColorInput({
       <div className="flex items-center gap-1">
         <input
           type="color"
-          className="h-8 w-8 shrink-0 cursor-pointer rounded border border-[var(--color-line)] bg-transparent p-0.5"
+          className="editor-color-swatch h-8 w-8 shrink-0 cursor-pointer border border-[var(--color-line)] bg-transparent"
           value={hex}
           onChange={(e) => onChange(e.target.value)}
         />

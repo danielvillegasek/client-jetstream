@@ -14,6 +14,9 @@ export function inviteSrcDoc(html: string, css = ""): string {
   body{overflow:hidden;}
   ${INVITE_AUDIO_PLAYER_CSS}
   ${INVITE_BLOCK_KIT_CSS}
+</style>
+<!-- Font imports must precede all other rules in their stylesheet. -->
+<style>
   ${css || ""}
 </style>
 </head>

@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Redo2, Undo2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  CheckCircle2, ChevronLeft, CircleAlert, CloudUpload, ExternalLink, Layers,
+  LayoutDashboard, Minus, Monitor, PanelLeft, PanelRight, Pencil, Play, Plus,
+  Redo2, RefreshCw, Save, Shapes, Share, SlidersHorizontal, Smartphone,
+  Sparkles, Tablet, Undo2,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { BlockInspectorPanel } from "@/components/editor/block-inspector-panel";
@@ -10,14 +15,10 @@ import { LayersDndPanel, type StudioScene } from "@/components/editor/layers-dnd
 import { MediaLibraryPanel } from "@/components/editor/media-library-panel";
 import {
   TextFormatToolbar,
-  isTextFormatBlock,
 } from "@/components/editor/text-format-toolbar";
 import {
-  AlbumPanel,
   CodePanel,
-  GuestsPanel,
   QuickAddComponentPopover,
-  SeatingPanel,
   ShareMetaPreview,
   ShareModal,
 } from "@/components/editor/project-tools-panels";
@@ -25,7 +26,8 @@ import { ScreenSettingsPanel } from "@/components/editor/screen-settings-panel";
 import { VariablesPanel } from "@/components/editor/variables-panel";
 import { useDeIframeSrc } from "@/hooks/use-de-iframe-src";
 import { isTypingTarget, useInviteDocHistory } from "@/hooks/use-invite-doc-history";
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, type SharedResourceItem } from "@/lib/api";
+import { sharedImageUrl, toSharedDrag } from "@/components/editor/shared-resource-grid";
 import { applyNairiToInviteDocument } from "@/lib/de/apply-nairi-to-document";
 import { buildRsvpConfig, rsvpBootstrapScript } from "@/lib/de/apply-rsvp-settings";
 import { inviteHeadExtra } from "@/lib/de/apply-share-head";
@@ -48,7 +50,7 @@ import {
   reorderBlockInTree,
   type BlockDropTarget,
 } from "@/lib/de/invite-block-tree";
-import { DE_COMPONENT_DND } from "@/lib/de/invite-dnd";
+import { DE_COMPONENT_DND, readSharedDrag, type SharedResourceDrag } from "@/lib/de/invite-dnd";
 import {
   parseInviteDocument,
   patchInviteDocMeta,
@@ -87,26 +89,10 @@ type ToolId =
   | "variables"
   | "effects"
   | "screen"
-  | "guests"
-  | "album"
-  | "seating"
   | "code";
 
 type Device = "phone" | "tablet" | "desktop";
 type ViewMode = "edit" | "preview";
-
-const TOOLS: { id: ToolId; label: string; icon: string }[] = [
-  { id: "layers", label: "Capas", icon: "ri-stack-line" },
-  { id: "components", label: "Elementos", icon: "ri-shape-line" },
-  { id: "uploads", label: "Subidos", icon: "ri-upload-cloud-2-line" },
-  { id: "variables", label: "Variables", icon: "ri-braces-line" },
-  { id: "effects", label: "Efectos", icon: "ri-sparkling-2-line" },
-  { id: "screen", label: "Pantalla", icon: "ri-sliders-horizontal-line" },
-  { id: "guests", label: "Invitados", icon: "ri-group-line" },
-  { id: "album", label: "Álbum", icon: "ri-gallery-line" },
-  { id: "seating", label: "Mesas", icon: "ri-layout-masonry-line" },
-  { id: "code", label: "Código", icon: "ri-code-s-slash-line" },
-];
 
 const DEVICE_SIZE: Record<Device, { w: number; h: number }> = {
   phone: { w: 390, h: 844 },
@@ -124,7 +110,9 @@ function isImageReplaceTarget(
     block.type === "image" ||
     block.type === "mascot" ||
     block.type === "envelopeArt" ||
-    block.type === "portalOpen"
+    block.type === "portalOpen" ||
+    block.type === "stoneArch" ||
+    block.type === "heroMotif"
   );
 }
 
@@ -204,6 +192,9 @@ function editKindForBlock(type: InviteBlockType): DeEditKind | null {
     case "envelopeArt":
     case "mascot":
     case "portalOpen":
+    case "stoneArch":
+    case "heroMotif":
+    case "waxEnvelope":
       return "hero";
     case "greca":
     case "spacer":
@@ -249,10 +240,24 @@ export function DesignEditorPage() {
   const queryClient = useQueryClient();
 
   const [tool, setTool] = useState<ToolId>("layers");
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panel, setPanel] = useState<"layers" | "inspector" | null>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [editorWidth, setEditorWidth] = useState(1200);
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const compact = editorWidth < 704;
+  const singlePanel = editorWidth < 980;
   const [viewMode, setViewMode] = useState<ViewMode>("edit");
   const [device, setDevice] = useState<Device>("phone");
-  const [zoom, setZoom] = useState(72);
+  const [manualZoom, setManualZoom] = useState<number | null>(null);
+  const canvasDim = DEVICE_SIZE[device];
+  // Leave space for the dimension badge, selection frame and its corner handles.
+  const fitZoom = Math.floor(100 * Math.min(
+    (viewport.width - 32) / canvasDim.w,
+    (viewport.height - 68) / canvasDim.h,
+    1,
+  ));
+  const zoom = manualZoom ?? Math.max(10, fitZoom);
   const [scene, setScene] = useState<StudioScene>("cover");
   const [screenRole, setScreenRole] = useState<"cover" | "content">("cover");
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -293,6 +298,7 @@ export function DesignEditorPage() {
   const [ctxMenu, setCtxMenu] = useState<CanvasContextMenu | null>(null);
   const [quickAdd, setQuickAdd] = useState<QuickAddState | null>(null);
   const [draggingDef, setDraggingDef] = useState<InviteComponentDef | null>(null);
+  const [draggingShared, setDraggingShared] = useState<SharedResourceDrag | null>(null);
   const externalDropRef = useRef<{ targetBlockId: string | null; position: "before" | "after" | "inside" | "end" }>({
     targetBlockId: null,
     position: "end",
@@ -370,9 +376,10 @@ export function DesignEditorPage() {
     }
     if (cfg?.ui?.confirm) setConfirmLabel(cfg.ui.confirm);
 
-    setSelectedBlockId(null);
-    setPanelKind(null);
-    setPanelPath(null);
+    const first = studio?.screens.find((s) => s.role === "cover")?.blocks.find((b) => b.visible !== false);
+    setSelectedBlockId(first?.id ?? null);
+    setPanelKind(first ? editKindForBlock(first.type) : null);
+    setPanelPath(first?.bind ?? null);
     setIframePaintDoc("");
     editsArmedRef.current = false;
     dirtyRef.current = false;
@@ -592,8 +599,11 @@ export function DesignEditorPage() {
       if (sc === "share") {
         setSelectedBlockId(null);
         setPanelKind(null);
+        setPanelPath(null);
+        setTool("variables");
         return;
       }
+      if (sceneRef.current === "share") setTool("layers");
       setScreenRole(sc === "cover" ? "cover" : "content");
       setSelectedBlockId(null);
       setPanelKind(null);
@@ -707,6 +717,8 @@ export function DesignEditorPage() {
     if (!block) return;
     setPanelKind(editKindForBlock(block.type));
     setPanelPath(block.bind ?? null);
+    setTool("layers");
+    setPanel("inspector");
   }, []);
 
   const reorderBlock = useCallback(
@@ -848,6 +860,36 @@ export function DesignEditorPage() {
           : drop;
       const screens = doc.screens.map((s) =>
         s.id === screen.id ? { ...s, blocks: insertBlockAt(s.blocks, safeDrop, block) } : s,
+      );
+      const nextDoc = { ...doc, screens };
+      applyInviteDoc(nextDoc, { selectId: id });
+      markDirty();
+      selectBlock(id, nextDoc);
+    },
+    [applyInviteDoc, goScene, markDirty, selectBlock],
+  );
+
+  const addSharedImage = useCallback(
+    (item: SharedResourceItem | SharedResourceDrag, target?: BlockDropTarget) => {
+      const doc = inviteDocRef.current;
+      if (!doc || doc.dirtyHtml) return;
+      const role: "cover" | "content" = sceneRef.current === "cover" ? "cover" : "content";
+      if (sceneRef.current === "share") goScene("invite");
+      const screen = doc.screens.find((s) => s.role === role);
+      if (!screen) return;
+      const id = `image-${crypto.randomUUID().slice(0, 8)}`;
+      const src = "thumb_url" in item ? sharedImageUrl(item) : item.url;
+      const block = {
+        id,
+        type: "image" as const,
+        props: { src, variant: "sticker", fixedSrc: true, alt: item.title },
+      };
+      const drop: BlockDropTarget = target ?? {
+        parentId: null,
+        index: screen.blocks.length,
+      };
+      const screens = doc.screens.map((s) =>
+        s.id === screen.id ? { ...s, blocks: insertBlockAt(s.blocks, drop, block) } : s,
       );
       const nextDoc = { ...doc, screens };
       applyInviteDoc(nextDoc, { selectId: id });
@@ -1092,6 +1134,7 @@ export function DesignEditorPage() {
       if (data.type === "de-scene-changed") {
         if (viewModeRef.current !== "preview") return;
         const sc = data.scene === "invite" ? "invite" : "cover";
+        if (sceneRef.current !== sc) selectBlock(null);
         setScene(sc);
         setScreenRole(sc === "invite" ? "content" : "cover");
         return;
@@ -1426,6 +1469,10 @@ export function DesignEditorPage() {
         k.save();
         return;
       }
+      if (viewModeRef.current === "preview") {
+        if (key === "escape") setViewMode("edit");
+        return;
+      }
       if (mod && key === "z" && !e.shiftKey) {
         if (typing) return;
         e.preventDefault();
@@ -1445,6 +1492,7 @@ export function DesignEditorPage() {
         return;
       }
       if (e.key === "Escape") {
+        setPanel(null);
         setCtxMenu(null);
         setQuickAdd(null);
         setSelectedBlockId(null);
@@ -1484,6 +1532,26 @@ export function DesignEditorPage() {
   const selectedBlock = selectedLocation?.loc.block ?? null;
   const inspectorOpen = Boolean(selectedBlock || panelKind) && viewMode === "edit";
 
+  useEffect(() => {
+    const node = editorRef.current;
+    const viewportNode = viewportRef.current;
+    if (!node || !viewportNode) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        if (entry.target === node) setEditorWidth(width);
+        else setViewport({ width, height });
+      }
+    });
+    observer.observe(node);
+    observer.observe(viewportNode);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    setPanel(compact ? null : "inspector");
+  }, [compact, singlePanel]);
+
   /** Canva-style replace: bind path on Nairi and/or block.props.src. */
   const applyImageReplace = useCallback(
     (url: string) => {
@@ -1516,7 +1584,6 @@ export function DesignEditorPage() {
     [inviteDoc],
   );
 
-  const canvasDim = DEVICE_SIZE[device];
   const activeBlocksCount = useMemo(() => {
     if (!inviteDoc) return 0;
     const role = scene === "cover" ? "cover" : "content";
@@ -1545,386 +1612,227 @@ export function DesignEditorPage() {
     return { parentId: loc.parentId, index: loc.index + 1 };
   }, []);
 
+  const studioStatus =
+    status === "published" ? "Publicado" : status === "archived" ? "Archivado" : "Borrador";
+  const studioDate = (() => {
+    const iso = nairi?.eventDateISO || project?.active_from;
+    if (!iso) return null;
+    const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T00:00:00` : iso);
+    if (Number.isNaN(date.getTime())) return null;
+    const parts = new Intl.DateTimeFormat("es", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }).formatToParts(date);
+    const pick = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+    return `${pick("day")} · ${pick("month")} · ${pick("year")}`;
+  })();
+
+  function togglePreview() {
+    setViewMode(viewMode === "edit" ? "preview" : "edit");
+    if (compact) setPanel(null);
+    setCtxMenu(null);
+    setQuickAdd(null);
+  }
+
+  const preview = viewMode === "preview";
+  const showLayers = !preview && (!singlePanel || panel === "layers");
+  const showInspector = !preview && (!singlePanel || panel === "inspector");
+  const saveLabel = saveMutation.isPending ? "Guardando…" : saveError ? "Reintentar" : dirty ? "Guardar" : saveMsg || "Guardado";
+
   return (
-    <div className="hig-app flex h-dvh flex-col overflow-hidden bg-[var(--color-ivory)] text-[var(--color-ink)]">
-      <header className="hig-bar flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-3">
-        <button
-          type="button"
-          onClick={() => void navigate("/app")}
-          className="hig-icon flex size-11 items-center justify-center rounded-lg hover:bg-[var(--hig-fill)]"
-          aria-label="Inicio"
-          title="Volver al estudio"
-        >
-          <i className="ri-home-5-line text-lg" />
-        </button>
-
-        <div className="inline-flex rounded-lg bg-[var(--hig-fill)] p-0.5 text-[15px]" role="group" aria-label="Modo">
-          <ModeChip
-            active={viewMode === "edit"}
-            onClick={() => {
-              setViewMode("edit");
-            }}
+    <div
+      ref={editorRef}
+      className="hig-app editor-workspace flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent text-[var(--shell-ink)]"
+    >
+      <header className="editor-header studio-panel">
+        <div className="editor-document flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => void navigate(`/app/design/${pid}`)}
+            className="editor-icon flex size-8 shrink-0 items-center justify-center rounded-full border border-[var(--shell-line)] bg-[var(--shell-field)] text-[var(--shell-muted)] hover:text-[var(--shell-ink)]"
+            aria-label="Volver a Inicio"
+            title="Volver a Inicio"
           >
-            Editor
-          </ModeChip>
-          <ModeChip
-            active={viewMode === "preview"}
-            onClick={() => {
-              setViewMode("preview");
-              setSelectedBlockId(null);
-              setPanelKind(null);
-              setCtxMenu(null);
-              setQuickAdd(null);
-            }}
-          >
-            Vista previa
-          </ModeChip>
+            <ChevronLeft size={18} />
+          </button>
+          <span className="editor-mark flex size-7 shrink-0 items-center justify-center rounded-lg bg-[var(--shell-accent)] text-white">
+            <LayoutDashboard size={16} />
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <input
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                markDirty();
+              }}
+              placeholder="Nombre del evento"
+              aria-label="Nombre del evento"
+              size={Math.max(4, name.length)}
+              className="min-w-0 max-w-[12rem] truncate rounded-md bg-transparent text-[14px] leading-5 font-semibold"
+            />
+          </span>
+          <span className="editor-status rounded-full border border-[var(--shell-line)] bg-[var(--shell-field)] px-2.5 py-0.5 text-[12px] leading-4 font-medium text-[var(--shell-muted)]">{studioStatus}</span>
         </div>
 
-        <div className="hidden rounded-lg bg-[var(--hig-fill)] p-0.5 sm:inline-flex" role="group" aria-label="Dispositivo">
-          {(
-            [
-              ["phone", "ri-smartphone-line", "Móvil"],
-              ["tablet", "ri-tablet-line", "Tablet"],
-              ["desktop", "ri-computer-line", "Escritorio"],
-            ] as const
-          ).map(([id, icon, lbl]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setDevice(id)}
-              title={lbl}
-              aria-label={lbl}
-              className={cn(
-                "hig-icon flex size-11 items-center justify-center rounded-md",
-                device === id
-                  ? "bg-[var(--color-ink)] text-[var(--color-champagne)]"
-                  : "hover:bg-[var(--hig-fill)]",
-              )}
+        <div className="editor-save flex min-w-0 items-center rounded-full border border-[var(--shell-line)] bg-[var(--shell-field)] px-1 py-1">
+          {studioDate ? (
+            <span className="editor-date px-2.5 font-mono text-[12px] text-[var(--shell-muted)] tabular-nums">{studioDate}</span>
+          ) : null}
+          {project?.public_path ? (
+            <a
+              href={project.public_path}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-w-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] text-[var(--shell-muted)] hover:bg-[var(--shell-fill)] hover:text-[var(--shell-ink)]"
             >
-              <i className={icon} />
+              <span className="max-w-36 truncate font-mono">/e/{previewSlug}</span>
+              <ExternalLink size={13} className="shrink-0" />
+            </a>
+          ) : null}
+          <button
+            type="button"
+            disabled={!dirty || saveMutation.isPending}
+            onClick={() => saveMutation.mutate()}
+            title={saveError ?? "Guardar (⌘/Ctrl+S)"}
+            aria-label={saveLabel}
+            aria-live="polite"
+            className={cn(
+              "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium disabled:cursor-default",
+              saveError ? "text-[var(--shell-danger)]" : dirty ? "bg-[var(--shell-accent)] text-white" : "text-[var(--shell-ok)]",
+            )}
+          >
+            {saveError ? <CircleAlert size={16} /> : dirty ? <Save size={16} /> : <CheckCircle2 size={15} />}
+            <span>{saveLabel}</span>
+          </button>
+        </div>
+
+        <div className="editor-actions flex items-center justify-end gap-2">
+          {singlePanel && !preview ? (
+            <div className="editor-panel-switch flex rounded-full border border-[var(--shell-line)] bg-[var(--shell-field)] p-1" role="group" aria-label="Paneles">
+              {([["layers", "Capas", PanelLeft], ["inspector", "Inspector", PanelRight]] as const).map(([id, label, Icon]) => (
+                <button key={id} type="button" title={label} aria-label={label} aria-expanded={panel === id}
+                  aria-controls={`editor-${id}`} onClick={() => setPanel(panel === id ? null : id)}
+                  className="editor-icon grid size-8 place-items-center rounded-full text-[var(--shell-muted)] aria-expanded:bg-[var(--shell-fill)] aria-expanded:text-[var(--shell-ink)]">
+                  <Icon size={17} />
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className="editor-modes inline-flex items-center rounded-full border border-[var(--shell-line)] bg-[var(--shell-field)] p-1" role="group" aria-label="Vista del estudio">
+            <button
+              type="button"
+              className="rounded-full px-3 py-1 text-[12px] font-medium text-[var(--shell-muted)] hover:text-[var(--shell-ink)]"
+              onClick={() => void navigate(`/app/design/${pid}`)}
+            >
+              Resumen
             </button>
-          ))}
-        </div>
-
-        <div className="hidden items-center gap-0.5 rounded-lg bg-[var(--hig-fill)] p-0.5 sm:inline-flex">
+            <span className="rounded-full bg-[var(--shell-fill)] px-3 py-1 text-[12px] font-medium text-[var(--shell-ink)] shadow-sm">
+              {preview ? "Vista previa" : "Editor"}
+            </span>
+          </div>
           <button
             type="button"
-            disabled={!docHistory.canUndo}
-            onClick={undoInviteDoc}
-            title="Deshacer (Ctrl+Z)"
-            aria-label="Deshacer"
-            className="hig-icon flex size-11 items-center justify-center rounded-md hover:bg-[var(--color-paper)] disabled:opacity-35"
+            onClick={() => setShareOpen(true)}
+            aria-label="Compartir"
+            className="editor-share inline-flex min-h-8 items-center justify-center gap-1.5 rounded-full bg-[var(--shell-accent)] px-4 py-1.5 text-[12px] font-semibold text-[var(--shell-on-accent)] shadow-sm"
           >
-            <Undo2 className="size-4" />
-          </button>
-          <button
-            type="button"
-            disabled={!docHistory.canRedo}
-            onClick={redoInviteDoc}
-            title="Rehacer (Ctrl+Y)"
-            aria-label="Rehacer"
-            className="hig-icon flex size-11 items-center justify-center rounded-md hover:bg-[var(--color-paper)] disabled:opacity-35"
-          >
-            <Redo2 className="size-4" />
+            <Share size={15} />
+            <span>Compartir</span>
           </button>
         </div>
-
-        <div className="hidden items-center gap-0.5 sm:inline-flex" role="group" aria-label="Zoom">
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.max(40, z - 8))}
-            className="hig-icon flex size-11 items-center justify-center rounded-md hover:bg-[var(--hig-fill)]"
-            aria-label="Alejar"
-          >
-            −
-          </button>
-          <span className="w-12 text-center text-[13px] font-medium tabular-nums">{zoom}%</span>
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.min(130, z + 8))}
-            className="hig-icon flex size-11 items-center justify-center rounded-md hover:bg-[var(--hig-fill)]"
-            aria-label="Acercar"
-          >
-            +
-          </button>
-        </div>
-
-        <input
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            markDirty();
-          }}
-          placeholder="Nombre del evento"
-          className="mx-auto max-w-[26%] min-w-[7rem] truncate rounded-md bg-transparent px-2 py-1 text-center text-[17px] font-semibold leading-[22px] outline-none hover:bg-[var(--hig-fill)] focus:bg-[var(--hig-fill)]"
-        />
-
-        <button
-          type="button"
-          onClick={() => setReloadNonce((n) => n + 1)}
-          className="hig-icon flex size-11 items-center justify-center rounded-lg hover:bg-[var(--hig-fill)]"
-          title="Recargar vista previa"
-          aria-label="Recargar vista previa"
-        >
-          <i className="ri-refresh-line" />
-        </button>
-
-        {project?.public_path ? (
-          <a
-            href={project.public_path}
-            target="_blank"
-            rel="noreferrer"
-            className="hidden rounded-lg px-2 py-1 text-[15px] text-[var(--color-gold-deep)] hover:bg-[var(--hig-fill)] lg:inline"
-            title="Abrir página pública"
-          >
-            /e/{previewSlug}
-          </a>
-        ) : null}
-
-        {saveMsg ? (
-          <span className="inline-flex items-center gap-1 text-[13px] text-[var(--color-ink-soft)]">
-            <i className="ri-checkbox-circle-line text-[var(--color-gold)]" aria-hidden />
-            {saveMsg}
-          </span>
-        ) : null}
-        {saveError ? (
-          <span className="inline-flex max-w-[14rem] items-center gap-1 truncate text-[13px] text-[var(--color-coral)]" title={saveError}>
-            <i className="ri-error-warning-line" aria-hidden />
-            {saveError}
-          </span>
-        ) : null}
-
-        <button
-          type="button"
-          disabled={!dirty || saveMutation.isPending}
-          onClick={() => saveMutation.mutate()}
-          className={cn(
-            "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-[15px] font-semibold transition",
-            dirty
-              ? "hig-primary shadow-sm"
-              : "border border-[var(--color-line)] bg-[var(--color-paper)] text-[var(--color-muted)]",
-          )}
-          title="Guardar (Ctrl+S)"
-        >
-          <i className={saveMutation.isPending ? "ri-loader-4-line animate-spin" : "ri-save-line"} />
-          {saveMutation.isPending ? "Guardando…" : dirty ? "Guardar" : "Guardado"}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShareOpen(true)}
-          className={cn(
-            "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-[15px] font-semibold",
-            dirty
-              ? "border border-[var(--color-line)] bg-[var(--color-paper)] hover:bg-[var(--hig-fill)]"
-              : "hig-primary",
-          )}
-        >
-          <i className="ri-share-forward-line" />
-          Compartir
-        </button>
       </header>
 
       {/* Main Studio Area */}
-      <div className="flex min-h-0 flex-1">
-        {/* Left Icon Rail + Drawer */}
-        <aside className="hig-bar flex min-h-0 shrink-0 border-r border-[var(--color-line)]">
-          <nav className="flex w-20 shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto py-3">
-            {TOOLS.map((t) => (
+      <div className="editor-studio relative min-h-0 flex-1" data-compact={compact}>
+        {compact && !preview && panel ? (
+          <button type="button" aria-label="Cerrar panel" className="editor-edge-control absolute inset-0 z-10 bg-black/30" onClick={() => setPanel(null)} />
+        ) : null}
+        <aside id="editor-layers" aria-label="Capas y pantallas" hidden={!showLayers} className="editor-layers-panel studio-panel">
+          <div className="editor-history flex items-center justify-between gap-2 px-1">
+            <span className="inline-flex items-center gap-2 text-[14px] font-semibold">
+              <Layers size={17} className="text-[var(--shell-link)]" />
+              Capas
+            </span>
+            <div className="flex items-center gap-1">
               <button
-                key={t.id}
                 type="button"
-                onClick={() => {
-                  if (tool === t.id && panelOpen) setPanelOpen(false);
-                  else {
-                    setTool(t.id);
-                    setPanelOpen(true);
-                  }
-                }}
-                title={t.label}
-                aria-pressed={tool === t.id && panelOpen}
-                className={cn(
-                  "flex w-[4.5rem] flex-col items-center gap-0.5 rounded-xl px-1 py-2 text-[12px] font-medium leading-4 transition",
-                  tool === t.id && panelOpen
-                    ? "bg-[var(--color-champagne)] text-[var(--color-ink)] shadow-xs"
-                    : "text-[var(--color-muted)] hover:bg-[var(--color-ivory)]",
-                )}
+                disabled={!docHistory.canUndo}
+                onClick={undoInviteDoc}
+                aria-label="Deshacer"
+                className="editor-edge-control flex size-7 items-center justify-center border border-[var(--shell-line)] bg-[var(--shell-field)] text-[var(--shell-muted)] disabled:opacity-35"
               >
-                <i className={cn(t.icon, "text-lg")} aria-hidden />
-                {t.label}
+                <Undo2 className="size-3.5" />
               </button>
-            ))}
-          </nav>
-
-          {panelOpen ? (
-            <div className="relative flex h-full w-[20rem] min-w-0 flex-col overflow-hidden border-l border-[var(--color-line)] bg-[var(--color-ivory)]">
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                {tool === "layers" ? (
-                  <LayersDndPanel
-                    document={inviteDoc}
-                    scene={scene}
-                    onScene={goScene}
-                    selectedBlockId={selectedBlockId}
-                    onSelect={(id) => selectBlock(id)}
-                    onReorderBlock={reorderBlock}
-                    onMoveBlock={moveBlock}
-                    onMoveBlockToScreen={moveBlockToScreen}
-                    onInsertComponent={addComponent}
-                    onDuplicateBlock={duplicateBlock}
-                    onToggleVisible={toggleBlockVisible}
-                    onRemoveBlock={removeBlock}
-                    onQuickAddAt={(target) =>
-                      setQuickAdd({
-                        x: 340,
-                        y: 160,
-                        title: "Agregar componente",
-                        target,
-                      })
-                    }
-                    onConfigureScreen={(role) => {
-                      goScene(role === "cover" ? "cover" : "invite");
-                      setTool("screen");
-                      setPanelOpen(true);
-                    }}
-                    onClose={() => setPanelOpen(false)}
-                  />
-                ) : null}
-
-                {tool === "components" ? (
-                  <ComponentsDndPanel
-                    disabled={Boolean(inviteDoc?.dirtyHtml)}
-                    onAdd={(def) => addComponent(def)}
-                    onDragStartComponent={(def) => setDraggingDef(def)}
-                    onDragEndComponent={() => {
-                      setDraggingDef(null);
-                      postPreview({ type: "de-external-drag-leave" });
-                    }}
-                    onClose={() => setPanelOpen(false)}
-                  />
-                ) : null}
-
-                {tool === "uploads" ? (
-                  <MediaLibraryPanel
-                    replaceMode={isImageReplaceTarget(selectedBlock, panelKind)}
-                    replaceLabel={
-                      selectedBlock
-                        ? `Reemplazar · ${selectedBlock.type}`
-                        : undefined
-                    }
-                    currentUrl={resolveSelectedImageUrl(selectedBlock, panelPath, nairi)}
-                    onPick={(url) => applyImageReplace(url)}
-                    onAddElement={(def) => {
-                      addComponent(def);
-                      setTool("components");
-                    }}
-                    onClose={() => setPanelOpen(false)}
-                  />
-                ) : null}
-
-                {tool === "variables" ? (
-                  <VariablesPanel
-                    variables={detectedVars}
-                    syncKey={pid}
-                    onLiveChange={applyVariablesLive}
-                    onClose={() => setPanelOpen(false)}
-                  />
-                ) : null}
-
-                {tool === "effects" ? (
-                  <EffectsPanel
-                    value={inviteDoc?.effects ?? nairi?.effects ?? defaultVisualEffects()}
-                    onChange={applyEffectsLive}
-                    onClose={() => setPanelOpen(false)}
-                  />
-                ) : null}
-
-                {tool === "screen" ? (
-                  <ScreenSettingsPanel
-                    screen={activeScreen}
-                    role={screenRole}
-                    syncKey={`${pid}-${screenRole}`}
-                    onRoleChange={(role) => goScene(role === "cover" ? "cover" : "invite")}
-                    onLiveChange={(settings) => patchScreenSettings(screenRole, settings)}
-                    rsvpMode={rsvpMode}
-                    confirmLabel={confirmLabel}
-                    whatsappPhone={whatsappPhone}
-                    whatsappMessage={whatsappMessage}
-                    formFields={formFields}
-                    onRsvpMode={(v) => {
-                      setRsvpMode(v);
-                      markDirty();
-                    }}
-                    onConfirmLabel={(v) => {
-                      setConfirmLabel(v);
-                      markDirty();
-                    }}
-                    onWhatsappPhone={(v) => {
-                      setWhatsappPhone(v);
-                      markDirty();
-                    }}
-                    onWhatsappMessage={(v) => {
-                      setWhatsappMessage(v);
-                      markDirty();
-                    }}
-                    onFormFields={(v) => {
-                      setFormFields(v);
-                      markDirty();
-                    }}
-                    slug={slug}
-                    status={status}
-                    onSlug={(v) => {
-                      setSlug(v);
-                      markDirty();
-                    }}
-                    onStatus={(v) => {
-                      setStatus(v);
-                      markDirty();
-                    }}
-                    onClose={() => setPanelOpen(false)}
-                  />
-                ) : null}
-
-                {tool === "guests" ? (
-                  <GuestsPanel projectPid={pid} onClose={() => setPanelOpen(false)} />
-                ) : null}
-
-                {tool === "album" ? (
-                  <AlbumPanel projectPid={pid} onClose={() => setPanelOpen(false)} />
-                ) : null}
-
-                {tool === "seating" ? (
-                  <SeatingPanel projectPid={pid} onClose={() => setPanelOpen(false)} />
-                ) : null}
-
-                {tool === "code" ? (
-                  <CodePanel
-                    html={previewHtml}
-                    css={draftCss}
-                    onCopySuccess={() => {
-                      setSaveMsg("Copiado");
-                      window.setTimeout(() => setSaveMsg(null), 1500);
-                    }}
-                    onClose={() => setPanelOpen(false)}
-                  />
-                ) : null}
-              </div>
+              <button
+                type="button"
+                disabled={!docHistory.canRedo}
+                onClick={redoInviteDoc}
+                aria-label="Rehacer"
+                className="editor-edge-control flex size-7 items-center justify-center border border-[var(--shell-line)] bg-[var(--shell-field)] text-[var(--shell-muted)] disabled:opacity-35"
+              >
+                <Redo2 className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Agregar bloque"
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const curRole = scene === "cover" ? "cover" : "content";
+                  const sc = inviteDoc?.screens.find((s) => s.role === curRole);
+                  setQuickAdd({
+                    x: r.left,
+                    y: r.bottom + 8,
+                    title: "Agregar componente",
+                    target: { parentId: null, index: sc?.blocks.length ?? 0 },
+                  });
+                }}
+                className="editor-edge-control flex size-7 items-center justify-center border border-[var(--shell-line)] bg-[var(--shell-field)] text-[var(--shell-link)]"
+              >
+                <Plus size={16} />
+              </button>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setPanelOpen(true)}
-              className="self-center rounded-r-full border border-l-0 border-[var(--color-line)] bg-white px-1 py-3 text-[var(--color-muted)] hover:text-[var(--color-ink)]"
-              aria-label="Mostrar panel"
-            >
-              <i className="ri-arrow-right-s-line" />
-            </button>
-          )}
+          </div>
+            <div className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
+              <LayersDndPanel
+                studio
+                document={inviteDoc}
+                scene={scene}
+                onScene={(next) => {
+                  goScene(next);
+                  setPanel(compact ? null : next === "share" ? "inspector" : "layers");
+                }}
+                selectedBlockId={selectedBlockId}
+                onSelect={selectBlock}
+                onReorderBlock={reorderBlock}
+                onMoveBlock={moveBlock}
+                onMoveBlockToScreen={moveBlockToScreen}
+                onInsertComponent={addComponent}
+                onInsertShared={addSharedImage}
+                onDuplicateBlock={duplicateBlock}
+                onToggleVisible={toggleBlockVisible}
+                onRemoveBlock={removeBlock}
+                onQuickAddAt={(target) =>
+                  setQuickAdd({
+                    x: 230,
+                    y: 160,
+                    title: "Agregar componente",
+                    target,
+                  })
+                }
+                onConfigureScreen={(role) => {
+                  goScene(role === "cover" ? "cover" : "invite");
+                  setTool("screen");
+                  setPanel("inspector");
+                }}
+                onBackHome={() => void navigate(`/app/design/${pid}`)}
+              />
+            </div>
         </aside>
 
         {/* Center Visual Canvas */}
-        <section className="relative flex min-w-0 flex-1 flex-col">
-          {viewMode === "edit" && selectedBlock && isTextFormatBlock(selectedBlock) ? (
+        <section aria-label="Lienzo de invitación" inert={compact && !preview && !!panel} className="studio-canvas relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {viewMode === "edit" && selectedBlock ? (
             <TextFormatToolbar
               block={selectedBlock}
               textValue={resolveBlockText(selectedBlock, nairi)}
@@ -1946,8 +1854,8 @@ export function DesignEditorPage() {
             />
           ) : null}
           {/* Scene Switcher & Hints Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] bg-white/80 px-3 py-1.5 text-xs">
-            <div className="inline-flex items-center gap-1 rounded-full bg-[var(--color-ivory)] p-0.5 border border-[var(--color-line)]">
+          <div className="editor-scenes flex shrink-0 items-center justify-between gap-2 text-xs">
+            <div role="group" aria-label="Escenas" className="inline-flex items-center rounded-full border border-[var(--shell-line)] bg-[var(--shell-paper)] p-1 shadow-sm">
               {(
                 [
                   ["cover", "Portada"],
@@ -1961,10 +1869,10 @@ export function DesignEditorPage() {
                   onClick={() => goScene(sc)}
                   aria-pressed={scene === sc}
                   className={cn(
-                    "inline-flex min-h-11 items-center rounded-full px-3 text-[15px] font-semibold transition",
+                    "inline-flex items-center rounded-full px-3 py-1 text-[12px] font-medium transition",
                     scene === sc
-                      ? "bg-[var(--color-ink)] text-[var(--color-champagne)]"
-                      : "text-[var(--color-muted)] hover:text-[var(--color-ink)]",
+                      ? "bg-[var(--shell-fill)] text-[var(--shell-ink)] shadow-sm"
+                      : "text-[var(--shell-muted)] hover:text-[var(--shell-ink)]",
                   )}
                 >
                   {lbl}
@@ -1972,17 +1880,11 @@ export function DesignEditorPage() {
               ))}
             </div>
 
-            <span className="hidden text-[11px] text-[var(--color-muted)] md:inline">
-              {viewMode === "preview"
-                ? "Vista previa interactiva — botones y links funcionan como en vivo."
-                : scene === "share"
-                  ? "Así se verá al compartir el enlace por WhatsApp."
-                  : "Clic para editar · Clic derecho para menú de opciones · Arrastra bloques directos al lienzo."}
-            </span>
-
-            {viewMode === "edit" && scene !== "share" ? (
+            <div className="flex items-center gap-1">
+            {!preview && scene !== "share" ? (
               <button
                 type="button"
+                aria-label="Agregar bloque"
                 onClick={(e) => {
                   const r = e.currentTarget.getBoundingClientRect();
                   const curRole = scene === "cover" ? "cover" : "content";
@@ -1994,25 +1896,46 @@ export function DesignEditorPage() {
                     target: { parentId: null, index: sc?.blocks.length ?? 0 },
                   });
                 }}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-paper)] px-3 py-1 text-[15px] font-semibold hover:bg-[var(--hig-fill)]"
+                className="editor-add inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-[var(--shell-line)] bg-[var(--shell-paper)] px-3 text-[12px] font-medium shadow-sm hover:bg-[var(--shell-field)]"
               >
-                <i className="ri-add-line text-sm" />
-                Agregar bloque
+                <Plus size={16} className="text-[var(--shell-link)]" />
+                <span>Agregar bloque</span>
               </button>
             ) : null}
+            {!showInspector ? (
+              <button type="button" onClick={togglePreview} aria-label={preview ? "Volver a editar" : "Vista previa"}
+                className="editor-play inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full bg-amber-400 px-3 font-semibold text-zinc-950">
+                {preview ? <Pencil size={15} /> : <Play size={15} fill="currentColor" />}
+                <span>{preview ? "Volver a editar" : "Vista previa"}</span>
+              </button>
+            ) : null}
+            </div>
           </div>
 
           <div
-            className="relative flex flex-1 items-center justify-center overflow-auto p-6"
+            ref={viewportRef}
+            className="editor-viewport relative flex min-h-0 flex-1 overflow-auto overscroll-contain"
             onDragOver={(e) => {
               const types = [...e.dataTransfer.types];
-              if (types.includes(DE_COMPONENT_DND) || types.includes("text/plain")) {
+              if (
+                types.includes(DE_COMPONENT_DND) ||
+                types.includes("application/x-de-shared-resource") ||
+                types.includes("text/plain")
+              ) {
                 e.preventDefault();
                 e.dataTransfer.dropEffect = "copy";
               }
             }}
             onDrop={(e) => {
               e.preventDefault();
+              const shared = readSharedDrag(e.dataTransfer) ?? draggingShared;
+              if (shared) {
+                setDraggingShared(null);
+                setDraggingDef(null);
+                postPreview({ type: "de-external-drag-leave" });
+                addSharedImage(shared, resolveDropTargetOnCanvas());
+                return;
+              }
               const id =
                 e.dataTransfer.getData(DE_COMPONENT_DND) || e.dataTransfer.getData("text/plain");
               const found = INVITE_COMPONENT_CATALOG.find((c) => c.id === id) ?? draggingDef;
@@ -2021,16 +1944,14 @@ export function DesignEditorPage() {
               if (found) addComponent(found, resolveDropTargetOnCanvas());
             }}
           >
-            <div className="canvas-dots pointer-events-none absolute inset-0 opacity-45" />
-
             {projectQuery.isLoading ? (
-              <p className="relative text-sm text-[var(--color-muted)]">Cargando diseño…</p>
+              <p className="m-auto text-sm text-[var(--color-muted)]">Cargando diseño…</p>
             ) : projectQuery.isError ? (
-              <p className="relative text-sm text-[var(--color-coral)]">
+              <p className="m-auto text-sm text-[var(--color-coral)]">
                 No se pudo cargar el evento.
               </p>
             ) : scene === "share" ? (
-              <div className="relative flex h-full w-full max-w-2xl overflow-hidden rounded-2xl border border-[var(--color-line)] bg-[var(--color-ivory)] shadow-lg">
+              <div className="relative mx-auto flex h-full w-full max-w-2xl overflow-hidden rounded-2xl border border-[var(--color-line)] bg-[var(--color-ivory)] shadow-lg">
                 <ShareMetaPreview
                   title={shareMeta.title}
                   description={shareMeta.description}
@@ -2042,16 +1963,29 @@ export function DesignEditorPage() {
                 />
               </div>
             ) : (
-              <div
-                className="relative shrink-0"
-                style={{
-                  width: canvasDim.w * (zoom / 100),
-                  height: canvasDim.h * (zoom / 100),
-                }}
-              >
+              <div className="relative m-auto flex shrink-0 flex-col items-center p-2">
+                <span className="mb-2.5 rounded-full border border-[#3b82f6]/50 bg-[var(--shell-paper)] px-2.5 py-0.5 font-mono text-[12px] leading-4 text-[var(--editor-blue-label)] tabular-nums">
+                  {scene === "cover" ? "Portada" : "Contenido"} · {canvasDim.w} × {canvasDim.h}
+                </span>
+                <div
+                  className={cn("editor-frame relative shrink-0 border-2 shadow-2xl", preview ? "border-transparent" : "border-[#3b82f6]")}
+                >
+                {!preview ? <>
+                <span className="absolute -top-1.5 -left-1.5 size-2.5 rounded-sm border-2 border-[#3b82f6] bg-[var(--shell-ink)]" />
+                <span className="absolute -top-1.5 -right-1.5 size-2.5 rounded-sm border-2 border-[#3b82f6] bg-[var(--shell-ink)]" />
+                <span className="absolute -bottom-1.5 -left-1.5 size-2.5 rounded-sm border-2 border-[#3b82f6] bg-[var(--shell-ink)]" />
+                <span className="absolute -right-1.5 -bottom-1.5 size-2.5 rounded-sm border-2 border-[#3b82f6] bg-[var(--shell-ink)]" />
+                </> : null}
+                <div
+                  className="editor-frame-inner relative overflow-hidden"
+                  style={{
+                    width: canvasDim.w * (zoom / 100),
+                    height: canvasDim.h * (zoom / 100),
+                  }}
+                >
                 <div
                   ref={iframeWrapRef}
-                  className="relative origin-top-left overflow-hidden rounded-[1.4rem] border border-[var(--color-line)] bg-white shadow-[0_30px_80px_rgba(61,47,92,0.18)]"
+                  className="invite-artboard relative origin-top-left overflow-hidden bg-white"
                   style={{
                     width: canvasDim.w,
                     height: canvasDim.h,
@@ -2062,7 +1996,7 @@ export function DesignEditorPage() {
                     <iframe
                       title={name || project?.name || "Invitación"}
                       src={iframeSrc}
-                      className="block size-full border-0 bg-white"
+                      className="block size-full border-0 bg-white invite-artboard"
                       sandbox={DE_IFRAME_SANDBOX}
                       allow="autoplay; encrypted-media"
                     />
@@ -2073,7 +2007,7 @@ export function DesignEditorPage() {
                   )}
 
                   {/* Direct-to-visual drop overlay when dragging a component from palette */}
-                  {draggingDef && viewMode === "edit" ? (
+                  {(draggingDef || draggingShared) && viewMode === "edit" ? (
                     <div
                       className="absolute inset-0 z-30 cursor-copy bg-[var(--color-gold)]/5 ring-2 ring-inset ring-[var(--color-gold)]/60"
                       onDragOver={(e) => {
@@ -2094,6 +2028,14 @@ export function DesignEditorPage() {
                       onDrop={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
+                        const shared = readSharedDrag(e.dataTransfer) ?? draggingShared;
+                        if (shared) {
+                          setDraggingShared(null);
+                          setDraggingDef(null);
+                          postPreview({ type: "de-external-drag-leave" });
+                          addSharedImage(shared, resolveDropTargetOnCanvas());
+                          return;
+                        }
                         const id =
                           e.dataTransfer.getData(DE_COMPONENT_DND) ||
                           e.dataTransfer.getData("text/plain");
@@ -2105,43 +2047,205 @@ export function DesignEditorPage() {
                       }}
                     >
                       <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-[var(--color-ink)] px-3 py-1 text-xs font-semibold text-[var(--color-champagne)] shadow">
-                        Suelta para insertar · {draggingDef.label}
+                        Suelta para insertar · {draggingShared?.title ?? draggingDef?.label}
                       </div>
                     </div>
                   ) : null}
+                </div>
+                </div>
                 </div>
               </div>
             )}
           </div>
 
-          <footer className="flex h-11 shrink-0 items-center justify-between border-t border-[var(--color-line)] bg-white px-4 text-xs text-[var(--color-muted)]">
-            <span className="truncate">
-              Escena:{" "}
-              <strong className="text-[var(--color-ink)]">
-                {scene === "cover"
-                  ? "Portada"
-                  : scene === "share"
-                    ? "Compartir"
-                    : "Contenido"}
-              </strong>
-              {scene !== "share" ? ` · ${activeBlocksCount} bloques` : ""}
-              {selectedBlock ? (
-                <>
-                  {" "}
-                  · editando{" "}
-                  <strong className="text-[var(--color-ink)]">{selectedBlock.type}</strong>
-                </>
-              ) : null}
-            </span>
-            <span className="text-[13px] text-[var(--color-muted)]">{zoom}%</span>
-          </footer>
+          {scene !== "share" ? (
+            <div className="editor-dock studio-panel">
+              <div className="inline-flex items-center gap-1" role="group" aria-label="Dispositivo">
+                {(
+                  [
+                    ["phone", Smartphone, "Móvil"],
+                    ["tablet", Tablet, "Tablet"],
+                    ["desktop", Monitor, "Escritorio"],
+                  ] as const
+                ).map(([id, Icon, lbl]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => { setDevice(id); setManualZoom(null); }}
+                    title={lbl}
+                    aria-label={lbl}
+                    aria-pressed={device === id}
+                    className={cn(
+                      "flex size-7 items-center justify-center rounded-full",
+                      device === id
+                        ? "bg-[var(--shell-fill)] text-[var(--shell-ink)]"
+                        : "text-[var(--shell-muted)] hover:text-[var(--shell-ink)]",
+                    )}
+                  >
+                    <Icon size={16} />
+                  </button>
+                ))}
+              </div>
+              <span className="h-4 w-px bg-[var(--shell-line)]" />
+              <div className="inline-flex items-center">
+                <button type="button" disabled={zoom <= 10} onClick={() => setManualZoom(Math.max(10, zoom - 8))} aria-label="Alejar"><Minus size={15} /></button>
+                <button type="button" onClick={() => setManualZoom(null)} aria-label={`${zoom} %, ajustar al lienzo`} title="Ajustar al lienzo" className="w-12 font-mono text-[12px] tabular-nums">{zoom}%</button>
+                <button type="button" disabled={zoom >= 160} onClick={() => setManualZoom(Math.min(160, zoom + 8))} aria-label="Acercar"><Plus size={15} /></button>
+              </div>
+              <span className="editor-dock-info border-l border-[var(--shell-line)] pl-3 font-mono text-[12px] text-[var(--shell-muted)] tabular-nums">
+                {scene === "cover" ? "Portada" : "Contenido"} · {activeBlocksCount} {activeBlocksCount === 1 ? "bloque" : "bloques"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                aria-label="Recargar vista previa"
+                className="flex size-7 items-center justify-center rounded-full text-[var(--shell-muted)] hover:text-[var(--shell-ink)]"
+              >
+                <RefreshCw size={14} />
+              </button>
+            </div>
+          ) : null}
         </section>
 
         {/* Right Block Inspector */}
-        {inspectorOpen ? (
-          <div className="flex w-[22rem] shrink-0 flex-col bg-white shadow-[-12px_0_40px_rgba(61,47,92,0.06)]">
+        <aside id="editor-inspector" aria-label="Herramientas y propiedades" hidden={!showInspector} className="editor-inspector studio-panel">
+          <div className="editor-tools grid shrink-0 grid-cols-4 border border-[var(--shell-line)] bg-[var(--shell-field)]">
+            {(
+              [
+                ["screen", "Ajustes", SlidersHorizontal],
+                ["components", "Elementos", Shapes],
+                ["uploads", "Subidos", CloudUpload],
+                ["effects", "Efectos", Sparkles],
+              ] as const
+            ).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                title={label}
+                aria-pressed={tool === id}
+                onClick={() => setTool(tool === id ? "layers" : id)}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium leading-none",
+                  tool === id
+                    ? "bg-[var(--shell-fill)] text-[var(--shell-ink)]"
+                    : "text-[var(--shell-muted)] hover:text-[var(--shell-ink)]",
+                )}
+              >
+                <Icon size={17} />
+                {label}
+              </button>
+            ))}
+          </div>
+          {tool !== "layers" ? (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              {tool === "components" ? (
+                <ComponentsDndPanel
+                  disabled={Boolean(inviteDoc?.dirtyHtml)}
+                  onAdd={(def) => addComponent(def)}
+                  onAddShared={(item) => addSharedImage(item)}
+                  onDragStartComponent={(def) => setDraggingDef(def)}
+                  onDragStartShared={(item) => setDraggingShared(toSharedDrag(item))}
+                  onDragEndComponent={() => {
+                    setDraggingDef(null);
+                    setDraggingShared(null);
+                    postPreview({ type: "de-external-drag-leave" });
+                  }}
+                  onClose={() => setTool("layers")}
+                />
+              ) : null}
+              {tool === "uploads" ? (
+                <MediaLibraryPanel
+                  replaceMode={isImageReplaceTarget(selectedBlock, panelKind)}
+                  replaceLabel={selectedBlock ? `Reemplazar · ${selectedBlock.type}` : undefined}
+                  currentUrl={resolveSelectedImageUrl(selectedBlock, panelPath, nairi)}
+                  onPick={(url) => applyImageReplace(url)}
+                  onAddElement={(def) => {
+                    addComponent(def);
+                    setTool("components");
+                  }}
+                  onClose={() => setTool("layers")}
+                />
+              ) : null}
+              {tool === "variables" ? (
+                <VariablesPanel
+                  variables={detectedVars}
+                  syncKey={pid}
+                  onLiveChange={applyVariablesLive}
+                  onClose={() => setTool("layers")}
+                />
+              ) : null}
+              {tool === "effects" ? (
+                <EffectsPanel
+                  value={inviteDoc?.effects ?? nairi?.effects ?? defaultVisualEffects()}
+                  onChange={applyEffectsLive}
+                  onClose={() => setTool("layers")}
+                />
+              ) : null}
+              {tool === "screen" ? (
+                <ScreenSettingsPanel
+                  screen={activeScreen}
+                  role={screenRole}
+                  syncKey={`${pid}-${screenRole}`}
+                  onRoleChange={(role) => goScene(role === "cover" ? "cover" : "invite")}
+                  onLiveChange={(settings) => patchScreenSettings(screenRole, settings)}
+                  rsvpMode={rsvpMode}
+                  confirmLabel={confirmLabel}
+                  whatsappPhone={whatsappPhone}
+                  whatsappMessage={whatsappMessage}
+                  formFields={formFields}
+                  onRsvpMode={(v) => {
+                    setRsvpMode(v);
+                    markDirty();
+                  }}
+                  onConfirmLabel={(v) => {
+                    setConfirmLabel(v);
+                    markDirty();
+                  }}
+                  onWhatsappPhone={(v) => {
+                    setWhatsappPhone(v);
+                    markDirty();
+                  }}
+                  onWhatsappMessage={(v) => {
+                    setWhatsappMessage(v);
+                    markDirty();
+                  }}
+                  onFormFields={(v) => {
+                    setFormFields(v);
+                    markDirty();
+                  }}
+                  slug={slug}
+                  status={status}
+                  onSlug={(v) => {
+                    setSlug(v);
+                    markDirty();
+                  }}
+                  onStatus={(v) => {
+                    setStatus(v);
+                    markDirty();
+                  }}
+                  onClose={() => setTool("layers")}
+                />
+              ) : null}
+              {tool === "code" ? (
+                <CodePanel
+                  html={previewHtml}
+                  document={inviteDoc}
+                  onCopySuccess={() => {
+                    setSaveMsg("Copiado");
+                    window.setTimeout(() => setSaveMsg(null), 1500);
+                  }}
+                  onClose={() => setTool("layers")}
+                />
+              ) : null}
+            </div>
+          ) : inspectorOpen ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <BlockInspectorPanel
               block={selectedBlock}
+              palette={inviteDoc?.theme?.tokens ? [
+                inviteDoc.theme.tokens.accent, inviteDoc.theme.tokens.paper,
+                inviteDoc.theme.tokens.bg, inviteDoc.theme.tokens.ink,
+              ] : []}
               kind={panelKind}
               path={panelPath}
               screens={screenOptions}
@@ -2193,7 +2297,7 @@ export function DesignEditorPage() {
               }}
               onOpenReplace={() => {
                 setTool("uploads");
-                setPanelOpen(true);
+                setPanel("inspector");
               }}
               onClose={() => {
                 setSelectedBlockId(null);
@@ -2202,15 +2306,69 @@ export function DesignEditorPage() {
               }}
             />
           </div>
-        ) : null}
+          ) : (
+            <div className="m-auto flex flex-col items-center gap-2 px-5 text-center text-[13px] text-[var(--shell-muted)]">
+              <Layers size={24} />
+              <p>Selecciona un bloque en el lienzo o en Capas para editarlo.</p>
+            </div>
+          )}
+          <div className="mt-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setTool(tool === "variables" ? "layers" : "variables")}
+              aria-pressed={tool === "variables"}
+              className="editor-edge-control inline-flex h-8 flex-1 items-center justify-center gap-1 border border-[var(--shell-line)] bg-[var(--shell-field)] text-[12px] font-medium text-[var(--shell-muted)] hover:text-[var(--shell-ink)]"
+            >
+              <i className="ri-braces-line" aria-hidden />
+              Variables
+            </button>
+            <button
+              type="button"
+              onClick={() => setTool(tool === "code" ? "layers" : "code")}
+              aria-pressed={tool === "code"}
+              className="editor-edge-control inline-flex h-8 flex-1 items-center justify-center gap-1 border border-[var(--shell-line)] bg-[var(--shell-field)] text-[12px] font-medium text-[var(--shell-muted)] hover:text-[var(--shell-ink)]"
+            >
+              <i className="ri-code-s-slash-line" aria-hidden />
+              Código
+            </button>
+          </div>
+          <div className="flex items-center gap-2 border-t border-[var(--shell-line)] pt-2">
+            <button
+              type="button"
+              onClick={togglePreview}
+              className="editor-edge-control inline-flex h-9 flex-1 items-center justify-center gap-1.5 bg-[#f59e0b] px-3 text-[12px] font-semibold text-[#131417]"
+            >
+              <Play size={14} fill="currentColor" />
+              Vista previa
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedBlockId(null);
+                setPanelKind(null);
+                setPanelPath(null);
+                setTool("layers");
+                setManualZoom(null);
+              }}
+              className="editor-edge-control h-9 border border-[var(--shell-line)] bg-[var(--shell-field)] px-3 text-[12px] font-medium"
+            >
+              Restablecer
+            </button>
+          </div>
+        </aside>
       </div>
 
       {/* Right-click Visual Context Menu */}
       {ctxMenu ? (
         <div
           role="menu"
-          className="fixed z-50 min-w-[13.5rem] rounded-xl border border-[var(--color-line)] bg-white p-1.5 text-xs shadow-2xl"
-          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+          className="editor-menu fixed z-50 min-w-[13.5rem] border border-[var(--color-line)] bg-white text-xs shadow-2xl"
+          style={{
+            left: `clamp(12px, ${ctxMenu.x}px, 100vw - 15rem - 12px)`,
+            top: `clamp(12px, ${ctxMenu.y}px, 100dvh - 24rem - 12px)`,
+            maxHeight: "min(24rem, 100dvh - 24px)",
+            width: "15rem",
+          }}
           onPointerDown={(e) => e.stopPropagation()}
         >
           {ctxMenu.kind === "block" ? (
@@ -2419,7 +2577,7 @@ export function DesignEditorPage() {
                 label="Configurar pantalla"
                 onClick={() => {
                   setTool("screen");
-                  setPanelOpen(true);
+                  setPanel("inspector");
                   setCtxMenu(null);
                 }}
               />
@@ -2428,7 +2586,7 @@ export function DesignEditorPage() {
                 label="Efectos visuales"
                 onClick={() => {
                   setTool("effects");
-                  setPanelOpen(true);
+                  setPanel("inspector");
                   setCtxMenu(null);
                 }}
               />
@@ -2437,7 +2595,7 @@ export function DesignEditorPage() {
                 label="Variables del evento"
                 onClick={() => {
                   setTool("variables");
-                  setPanelOpen(true);
+                  setPanel("inspector");
                   setCtxMenu(null);
                 }}
               />
@@ -2496,7 +2654,7 @@ function CtxBtn({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition disabled:opacity-40",
+        "flex w-full items-center gap-2 px-2 py-1.5 text-left transition disabled:opacity-40",
         danger
           ? "text-[var(--color-coral)] hover:bg-[var(--color-coral)]/10"
           : "text-[var(--color-ink)] hover:bg-[var(--color-champagne)]",
@@ -2505,31 +2663,6 @@ function CtxBtn({
       <i className={cn(icon, "text-sm")} />
       <span className="flex-1 truncate">{label}</span>
       {shortcut ? <span className="text-[10px] text-[var(--color-muted)]">{shortcut}</span> : null}
-    </button>
-  );
-}
-
-function ModeChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "rounded-md px-2.5 py-1 font-medium transition",
-        active
-          ? "bg-[var(--color-ink)] text-[var(--color-champagne)]"
-          : "hover:bg-[var(--color-paper)]",
-      )}
-    >
-      {children}
     </button>
   );
 }

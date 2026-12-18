@@ -1,0 +1,490 @@
+/* Chrome only: the invitation has its own viewport and color scheme. */
+.project-shell .editor-workspace {
+  --editor-blue-label: #1653a9;
+  --editor-target: 30px;
+  --editor-stroke: 1px;
+  --editor-tool-radius: 14px;
+  --editor-tools-pad: 4px;
+  --editor-tools-radius: calc(var(--editor-tool-radius) + var(--editor-tools-pad) + var(--editor-stroke));
+  --editor-panel-radius: calc(var(--editor-tools-radius) + var(--editor-gap) + var(--editor-stroke));
+  --editor-card-radius: 1.25rem;
+  --editor-card-pad: 0.5rem;
+  --editor-image-pad: 0.375rem;
+  --editor-card-inner-radius: max(0px, calc(var(--editor-card-radius) - var(--editor-stroke) - var(--editor-card-pad)));
+  --editor-image-inner-radius: max(0px, calc(var(--editor-card-radius) - var(--editor-stroke) - var(--editor-image-pad)));
+  --editor-thumb-stroke: 1px;
+  --editor-thumb-inset: 0.375rem;
+  --editor-thumb-inset-radius: max(0px, calc(var(--editor-card-inner-radius) - var(--editor-thumb-stroke) - var(--editor-thumb-inset)));
+  --editor-edge-radius: max(0px, calc(var(--editor-panel-radius) - var(--editor-stroke) - var(--editor-gap)));
+  --editor-frame-radius: 20px;
+  --editor-frame-border: 2px;
+  --editor-frame-pad: 6px;
+  --editor-frame-inner: max(0px, calc(var(--editor-frame-radius) - var(--editor-frame-border) - var(--editor-frame-pad)));
+  --editor-actions-radius: 1.25rem;
+  --editor-actions-pad: 4px;
+  --editor-actions-inner: max(0px, calc(var(--editor-actions-radius) - var(--editor-stroke) - var(--editor-actions-pad)));
+  --editor-menu-radius: 1.25rem;
+  --editor-menu-pad: 0.375rem;
+  --editor-menu-item: max(0px, calc(var(--editor-menu-radius) - var(--editor-stroke) - var(--editor-menu-pad)));
+  --editor-screen-radius: 1.25rem;
+  --editor-screen-pad: 0.5rem;
+  --editor-screen-thumb: max(0px, calc(var(--editor-screen-radius) - var(--editor-stroke) - var(--editor-screen-pad)));
+  --editor-type-radius: 12px;
+  --editor-type-pad: 6px;
+  --editor-type-inner: max(0px, calc(var(--editor-type-radius) - var(--editor-stroke) - var(--editor-type-pad)));
+  --editor-type-group-pad: 2px;
+  --editor-type-toggle: max(0px, calc(var(--editor-type-inner) - var(--editor-stroke) - var(--editor-type-group-pad)));
+  --editor-switch-radius: 8px;
+  --editor-switch-pad: 2px;
+  --editor-switch-inner: max(0px, calc(var(--editor-switch-radius) - var(--editor-stroke) - var(--editor-switch-pad)));
+  --editor-swatch-radius: 8px;
+  --editor-swatch-pad: 2px;
+  --editor-swatch-inner: max(0px, calc(var(--editor-swatch-radius) - var(--editor-stroke) - var(--editor-swatch-pad)));
+  --editor-nest-radius: 1.25rem;
+  --editor-nest-pad: 0.5rem;
+  --editor-nest-inner: max(0px, calc(var(--editor-nest-radius) - var(--editor-stroke) - var(--editor-nest-pad)));
+  --editor-var-radius: 1.25rem;
+  --editor-var-pad: 0.625rem;
+  --editor-var-inner: max(0px, calc(var(--editor-var-radius) - var(--editor-stroke) - var(--editor-var-pad)));
+  --editor-picker-radius: 1rem;
+  --editor-picker-pad: 0.375rem;
+  --editor-picker-search-pad: 0.5rem;
+  --editor-picker-inner: max(0px, calc(var(--editor-picker-radius) - var(--editor-stroke) - var(--editor-picker-pad)));
+  --editor-picker-search: max(0px, calc(var(--editor-picker-radius) - var(--editor-stroke) - var(--editor-picker-search-pad)));
+  --editor-field-radius: 8px;
+  --editor-prop-swatch-pad: 2px;
+  --editor-prop-swatch-inner: max(0px, calc(var(--editor-prop-inner) - var(--editor-stroke) - var(--editor-prop-swatch-pad)));
+  --editor-prop-nest-inner: max(0px, calc(var(--editor-prop-inner) - var(--editor-stroke) - 0.5rem));
+  --editor-row-radius: 12px;
+  --editor-row-inset: 8px;
+  --editor-row-icon: max(0px, calc(var(--editor-row-radius) - var(--editor-row-inset)));
+  --editor-prop-radius: 1.25rem;
+  --editor-prop-pad: 0.5rem;
+  --editor-prop-inner: max(0px, calc(var(--editor-prop-radius) - var(--editor-stroke) - var(--editor-prop-pad)));
+  --color-champagne: var(--shell-fill);
+  --color-blush: var(--shell-field);
+  --color-gold-deep: var(--shell-link);
+  gap: var(--editor-gap);
+  padding: 0;
+  line-height: 1.4;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.editor-workspace,
+.editor-workspace * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.editor-workspace::-webkit-scrollbar,
+.editor-workspace *::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.editor-workspace :is(button, a):not(:disabled) { cursor: pointer; }
+.editor-workspace :focus-visible { outline-color: var(--editor-blue-label); }
+.project-shell .editor-workspace .text-\[var\(--color-gold\)\] { color: var(--shell-link); }
+.project-shell .editor-workspace .bg-\[var\(--color-ink\)\] { color: var(--shell-paper); }
+.editor-workspace :is(.studio-panel, .studio-canvas) {
+  border: 1px solid var(--shell-line);
+  background: var(--shell-paper);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 9%), 0 1px 3px rgb(0 0 0 / 6%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.editor-workspace > .editor-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--editor-gap);
+  flex: none;
+  border-radius: var(--editor-panel-radius);
+  padding: 10px 16px;
+}
+
+.editor-document input { field-sizing: content; }
+.editor-save { white-space: nowrap; }
+.editor-save > * + * { position: relative; }
+.editor-save > * + *::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  height: 16px;
+  width: 1px;
+  background: var(--shell-line);
+}
+.editor-header :is(button, a, input), .editor-modes > span {
+  min-height: var(--editor-target);
+  display: inline-flex;
+  align-items: center;
+}
+.editor-header .editor-icon { min-width: var(--editor-target); justify-content: center; }
+.editor-share:hover { filter: brightness(1.1); }
+.editor-studio { display: flex; gap: var(--editor-gap); }
+.editor-studio > aside:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 clamp(280px, 24cqi, 352px);
+  gap: var(--editor-gap);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--editor-gap);
+  border-radius: var(--editor-panel-radius);
+  overflow: hidden;
+}
+.editor-studio[data-compact="true"] > aside {
+  position: absolute;
+  z-index: 20;
+  inset-block: 0;
+  width: min(334px, 100%);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 24%);
+}
+.editor-layers-panel { left: 0; }
+.editor-inspector { right: 0; }
+.editor-layers-panel .editor-history { padding-top: 4px; }
+.editor-history button, .editor-dock button, .editor-block-actions button {
+  display: grid;
+  place-items: center;
+  min-width: var(--editor-target);
+  min-height: var(--editor-target);
+  border-radius: var(--editor-edge-radius);
+}
+.editor-workspace .editor-tools {
+  gap: 4px;
+  padding: var(--editor-tools-pad);
+  border-radius: var(--editor-tools-radius);
+}
+.editor-workspace .editor-tools button {
+  min-height: 44px;
+  gap: 4px;
+  font-size: 0.6875rem;
+  line-height: 1.15;
+  border-radius: var(--editor-tool-radius);
+}
+.editor-workspace .studio-canvas {
+  border-radius: var(--editor-panel-radius);
+}
+.editor-element-card {
+  padding: var(--editor-card-pad);
+  border-radius: var(--editor-card-radius);
+}
+.editor-element-thumb {
+  border-radius: var(--editor-card-inner-radius);
+}
+.editor-element-thumb-inset {
+  border-radius: var(--editor-thumb-inset-radius);
+}
+.editor-image-card {
+  padding: var(--editor-image-pad);
+  border-radius: var(--editor-card-radius);
+}
+.editor-image-thumb {
+  position: relative;
+  display: block;
+  width: 4.5rem;
+  height: 4.5rem;
+  max-width: 100%;
+  margin-inline: auto;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: var(--editor-image-inner-radius);
+}
+.editor-image-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+.editor-edge-control {
+  border-radius: var(--editor-edge-radius);
+}
+.editor-frame {
+  border-radius: var(--editor-frame-radius);
+  padding: var(--editor-frame-pad);
+}
+.editor-frame-inner,
+.invite-artboard {
+  border-radius: var(--editor-frame-inner);
+}
+.editor-block-actions {
+  border-radius: var(--editor-actions-radius);
+  padding: var(--editor-actions-pad);
+}
+.editor-workspace .editor-block-actions button {
+  border-radius: var(--editor-actions-inner);
+}
+.editor-menu {
+  border-radius: var(--editor-menu-radius);
+  padding: var(--editor-menu-pad);
+}
+.editor-menu button {
+  border-radius: var(--editor-menu-item);
+}
+.editor-screen-card {
+  border-radius: var(--editor-screen-radius);
+  padding: var(--editor-screen-pad);
+}
+.editor-screen-thumb {
+  border-radius: var(--editor-screen-thumb);
+}
+.editor-layer-row {
+  border-radius: var(--editor-row-radius);
+}
+.editor-layer-icon {
+  border-radius: var(--editor-row-icon);
+}
+.editor-inspector > div > button[aria-pressed="true"] {
+  background: var(--shell-fill);
+  color: var(--shell-ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+.editor-inspector :is(input, textarea, select) { min-width: 0; max-width: 100%; }
+.editor-inspector .editor-properties > :is(div, section, label, details) {
+  border: 1px solid var(--shell-line);
+  border-radius: var(--editor-prop-radius);
+  background: var(--shell-field);
+  padding: var(--editor-prop-pad);
+}
+.editor-properties :is(input:not([type="range"], [type="color"], [type="checkbox"]), select, textarea) {
+  background-color: var(--shell-fill);
+  border-radius: var(--editor-prop-inner);
+}
+.editor-properties input[type="color"] {
+  padding: var(--editor-prop-swatch-pad);
+  border-radius: var(--editor-prop-inner);
+  overflow: hidden;
+}
+.editor-properties input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.editor-properties input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: var(--editor-prop-swatch-inner);
+}
+.editor-properties button:not(.rounded-full):not(.editor-swatch) {
+  border-radius: var(--editor-prop-inner);
+}
+.editor-properties :is(.rounded-lg, .rounded-xl) {
+  border-radius: var(--editor-prop-inner);
+}
+.editor-properties .rounded-lg :is(input:not([type="range"], [type="color"], [type="checkbox"]), select, textarea) {
+  border-radius: var(--editor-prop-nest-inner);
+}
+.editor-properties .editor-nest-card {
+  border-radius: var(--editor-prop-inner);
+}
+.editor-properties .editor-nest-card :is(input, select, textarea, button) {
+  border-radius: var(--editor-prop-nest-inner);
+}
+.editor-properties summary { cursor: pointer; font-weight: 600; }
+.editor-swatch, .editor-inspector .editor-icon {
+  min-width: var(--editor-target);
+  min-height: var(--editor-target);
+}
+.editor-swatch[aria-pressed="true"] span {
+  outline: 2px solid var(--shell-ink);
+  outline-offset: 2px;
+}
+.editor-block-actions button { flex: 1; }
+.editor-workspace [role="menu"] {
+  max-height: min(75dvh, 100dvh - 24px);
+  overflow-y: auto;
+  background: var(--shell-paper);
+}
+
+.editor-workspace .studio-canvas {
+  container: canvas / inline-size;
+  gap: var(--editor-gap);
+  padding: clamp(10px, 1.2cqi, 16px);
+  background: color-mix(in srgb, var(--shell-paper) 50%, var(--shell-bg));
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 4%);
+}
+.editor-scenes { order: -1; }
+.editor-scenes button { min-height: var(--editor-target); white-space: nowrap; }
+.editor-scenes :is(.editor-add, .editor-play) { min-height: max(36px, var(--editor-target)); }
+.editor-dock {
+  display: flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  border-radius: 999px;
+  gap: 8px;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.editor-dock button { border-radius: 999px; }
+.editor-dock button:disabled { opacity: .4; }
+.editor-type-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: var(--editor-type-pad);
+  overflow-x: auto;
+  border-radius: var(--editor-type-radius);
+  border: 1px solid var(--shell-line);
+  background: var(--shell-paper);
+}
+.editor-type-bar > :is(input, select, label),
+.editor-type-bar button,
+.editor-type-group {
+  border-radius: var(--editor-type-inner);
+}
+.editor-type-group {
+  padding: var(--editor-type-group-pad);
+}
+.editor-type-group button {
+  border-radius: var(--editor-type-toggle);
+}
+.editor-switch {
+  padding: var(--editor-switch-pad);
+  border-radius: var(--editor-switch-radius);
+}
+.editor-switch button {
+  border-radius: var(--editor-switch-inner);
+}
+.editor-color-swatch {
+  padding: var(--editor-swatch-pad);
+  border-radius: var(--editor-swatch-radius);
+}
+.editor-color-swatch::-webkit-color-swatch-wrapper { padding: 0; }
+.editor-color-swatch::-webkit-color-swatch {
+  border: 0;
+  border-radius: var(--editor-swatch-inner);
+}
+.editor-nest-card {
+  padding: var(--editor-nest-pad);
+  border-radius: var(--editor-nest-radius);
+}
+.editor-nest-card :is(input, select, textarea, button) {
+  border-radius: var(--editor-nest-inner);
+}
+.editor-screen-fields :is(input:not([type="checkbox"], [type="color"], [type="range"]), select, textarea),
+.editor-screen-fields button.rounded-lg {
+  border-radius: var(--editor-field-radius);
+}
+.editor-var-card {
+  border-radius: var(--editor-var-radius);
+  padding: var(--editor-var-pad);
+}
+.editor-var-card :is(input:not([type="checkbox"], [type="color"]), select, textarea, button) {
+  border-radius: var(--editor-var-inner);
+}
+.editor-var-card input[type="color"] {
+  padding: 2px;
+  border-radius: var(--editor-var-inner);
+  overflow: hidden;
+}
+.editor-var-card input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.editor-var-card input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: max(0px, calc(var(--editor-var-inner) - var(--editor-stroke) - 2px));
+}
+.editor-icon-tile,
+.editor-var-badge {
+  border-radius: var(--editor-var-inner);
+}
+.editor-picker {
+  border-radius: var(--editor-picker-radius);
+}
+.editor-picker-item {
+  border-radius: var(--editor-picker-inner);
+}
+.editor-picker-search {
+  border-radius: var(--editor-picker-search);
+}
+.editor-code {
+  border-radius: var(--editor-edge-radius);
+}
+.editor-type-bar label:has(input[type="color"]) {
+  border-radius: var(--editor-field-radius);
+}
+.editor-type-bar input[type="color"] {
+  overflow: hidden;
+  border-radius: max(0px, calc(var(--editor-field-radius) - var(--editor-stroke) - 4px));
+}
+.editor-type-bar input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.editor-type-bar input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: max(0px, calc(var(--editor-field-radius) - var(--editor-stroke) - 4px));
+}
+.editor-type-bar > * { flex-shrink: 0; }
+.editor-type-bar > div { height: auto; min-height: 32px; }
+
+@media (hover: hover) {
+  .editor-workspace :is(.editor-dock, .editor-history, .editor-block-actions, .editor-tools) button:not(:disabled):hover {
+    background: var(--shell-fill);
+    color: var(--shell-ink);
+  }
+}
+@media (any-pointer: coarse) {
+  .project-shell .editor-workspace { --editor-target: 44px; }
+  .editor-workspace :is(button, a, input:not([type="checkbox"], [type="radio"]), select) {
+    min-height: var(--editor-target);
+  }
+  .editor-workspace :is(.editor-type-bar button, .editor-visibility, input[type="color"]) {
+    min-width: var(--editor-target);
+  }
+  .editor-workspace input:not([type="color"]), .editor-workspace :is(select, textarea) {
+    font-size: 1rem;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .project-shell .editor-workspace { --editor-blue-label: #93c5fd; }
+}
+@media (prefers-contrast: more) {
+  .project-shell .editor-workspace {
+    --shell-ink: CanvasText;
+    --shell-muted: CanvasText;
+    --shell-line: CanvasText;
+    --shell-paper: Canvas;
+    --editor-blue-label: CanvasText;
+  }
+}
+
+/* The header follows the window; canvas controls follow the remaining space. */
+@container (width < 1100px) {
+  .editor-date { display: none; }
+  .editor-save > a::before { display: none; }
+}
+@container (width < 980px) {
+  .editor-modes { display: none; }
+  .editor-workspace > .editor-header { grid-template-columns: minmax(0, 1fr) auto auto; padding: 8px 10px; }
+}
+@container (width < 830px) {
+  .editor-header .editor-save a, .editor-save > button::before { display: none; }
+}
+@container (width < 650px) {
+  .editor-status, .editor-share span { display: none; }
+  .editor-header .editor-share { padding: 0; width: 44px; height: 44px; }
+}
+@container (width < 500px) {
+  .editor-mark, .editor-save button span { display: none; }
+  .editor-header .editor-save { border: none; background: none; padding: 0; }
+  .editor-save button { width: 44px; height: 44px; padding: 0; }
+  .editor-header :is(.editor-actions, .editor-document), .editor-workspace > .editor-header { gap: 4px; }
+  .editor-workspace > .editor-header { padding: 6px; border-radius: 16px; }
+}
+@container canvas (width < 540px) {
+  .editor-dock-info, .editor-scenes :is(.editor-add, .editor-play) span { display: none; }
+  .editor-scenes :is(.editor-add, .editor-play) { padding: 0; width: max(36px, var(--editor-target)); }
+}
+@container canvas (width < 390px) {
+  .editor-scenes [role="group"] button { padding-inline: 8px; }
+  .editor-scenes, .editor-dock { gap: 4px; }
+  .editor-dock { padding: 4px; }
+  .editor-dock [role="group"] { gap: 0; }
+}
+@container canvas (width < 338px) {
+  .editor-scenes { flex-wrap: wrap; justify-content: center; }
+  .editor-dock { flex-wrap: wrap; justify-content: center; border-radius: 20px; }
+}
+@media (max-height: 600px) {
+  .editor-studio > aside:not([hidden]) { overflow-y: auto; }
+  .editor-studio > aside > .flex-1 { min-height: 320px; }
+  .editor-workspace > .editor-header { padding-block: 4px; }
+  .editor-workspace .studio-canvas { gap: 4px; padding-block: 6px; }
+}

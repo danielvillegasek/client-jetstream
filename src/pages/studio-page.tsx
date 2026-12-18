@@ -6,6 +6,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { InviteHtmlPreview } from "@/components/invite-html-preview";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiError, api, type DePlanLimits, type DeProject, type DeTemplate } from "@/lib/api";
+import { festivityForTemplate } from "@/lib/de/project-modules";
 import { cn } from "@/lib/utils";
 
 type Tab = "home" | "projects" | "templates";
@@ -132,7 +133,7 @@ const CATEGORIES: CategoryMeta[] = [
 
 const EXPLORE_CATEGORIES = CATEGORIES.filter((c) => c.id !== "all" && c.id !== "blank");
 
-const CATEGORY_ORDER: TemplateCategoryId[] = [
+const CATEGORY_ORDER: Exclude<TemplateCategoryId, "all">[] = [
   "boda",
   "xv",
   "cumple",
@@ -229,6 +230,14 @@ export function StudioPage() {
         name: input?.name || (input?.template ? input.template.name : `Nuevo evento ${stamp}`),
         template_pid: input?.template?.pid ?? null,
         status: "draft",
+        ...(input?.template
+          ? {
+              festivity: festivityForTemplate(
+                input.template.name,
+                input.template.description,
+              ),
+            }
+          : {}),
       });
     },
     onSuccess: async (project) => {

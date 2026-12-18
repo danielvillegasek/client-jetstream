@@ -1,5 +1,10 @@
-import { ArrowLeft, GripVertical, Plus, Search } from "lucide-react";
-import { useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+
+import { SharedResourceCard, SharedResourceGrid } from "@/components/editor/shared-resource-grid";
+import { VirtualGrid } from "@/components/editor/virtual-grid";
+import { api, type SharedResourceItem } from "@/lib/api";
 
 import {
   ELEMENT_CATEGORIES,
@@ -15,7 +20,9 @@ import { cn } from "@/lib/utils";
 
 type ComponentsDndPanelProps = {
   onAdd: (def: InviteComponentDef) => void;
+  onAddShared?: (item: SharedResourceItem) => void;
   onDragStartComponent?: (def: InviteComponentDef) => void;
+  onDragStartShared?: (item: SharedResourceItem) => void;
   onDragEndComponent?: () => void;
   onClose?: () => void;
   disabled?: boolean;
@@ -24,13 +31,35 @@ type ComponentsDndPanelProps = {
 /** Canva-style Elementos: categorías → secciones → bloques arrastrables. */
 export function ComponentsDndPanel({
   onAdd,
+  onAddShared,
   onDragStartComponent,
+  onDragStartShared,
   onDragEndComponent,
   onClose,
   disabled = false,
 }: ComponentsDndPanelProps) {
   const [q, setQ] = useState("");
-  const [category, setCategory] = useState<ElementCategoryId | null>(null);
+  const [debouncedQ, setDebouncedQ] = useState("");
+  const [tab, setTab] = useState<"todo" | "imagenes" | ElementCategoryId>("todo");
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQ(q.trim()), 180);
+    return () => window.clearTimeout(timer);
+  }, [q]);
+
+  const sharedQuery = useInfiniteQuery({
+    queryKey: ["shared-resources", debouncedQ],
+    queryFn: ({ pageParam }) => api.searchSharedResources(debouncedQ, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: (last) =>
+      last.page * last.per_page < last.total ? last.page + 1 : undefined,
+    enabled: Boolean(onAddShared),
+  });
+  const sharedItems = (sharedQuery.data?.pages.flatMap((page) => page.rows) ?? []).filter(
+    (item) => item.kind === "image",
+  );
+  const sharedTotal = sharedQuery.data?.pages[0]?.total ?? 0;
 
   const searchHits = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -45,58 +74,55 @@ export function ComponentsDndPanel({
     );
   }, [q]);
 
-  const categoryMeta = category
-    ? ELEMENT_CATEGORIES.find((c) => c.id === category) ?? null
-    : null;
+  const searching = q.trim().length > 0;
+  const showImages = Boolean(onAddShared) && sharedTotal > 0 && (tab === "todo" || tab === "imagenes");
+  const imageGrid = tab === "imagenes" || searching;
 
-  const sections = useMemo(() => {
-    if (!category) return [];
-    const items = elementsInCategory(category);
+  const visibleCategories = useMemo(() => {
+    const source = searching ? searchHits : INVITE_COMPONENT_CATALOG;
+    return ELEMENT_CATEGORIES.filter((cat) => {
+      if (tab !== "todo" && tab !== cat.id) return false;
+      return source.some((def) => resolveElementCategory(def) === cat.id);
+    });
+  }, [searchHits, searching, tab]);
+
+  const categorySections = useMemo(() => {
+    if (tab === "todo" || tab === "imagenes") return [];
+    const source = searching
+      ? searchHits.filter((def) => resolveElementCategory(def) === tab)
+      : elementsInCategory(tab);
     const map = new Map<string, InviteComponentDef[]>();
-    for (const def of items) {
+    for (const def of source) {
       const section = resolveElementSection(def);
       const list = map.get(section) ?? [];
       list.push(def);
       map.set(section, list);
     }
     return [...map.entries()].map(([title, items]) => ({ title, items }));
-  }, [category]);
+  }, [searchHits, searching, tab]);
 
-  const recommended = useMemo(
-    () =>
-      INVITE_COMPONENT_CATALOG.filter((d) =>
-        ["frame-oval", "image", "countdown", "seal", "heading", "player-pill", "gallery"].includes(
-          d.id,
-        ),
-      ),
-    [],
-  );
+  const previewItems = (categoryId: ElementCategoryId) => {
+    const source = searching
+      ? searchHits.filter((def) => resolveElementCategory(def) === categoryId)
+      : elementsInCategory(categoryId);
+    return searching ? source : source.slice(0, 8);
+  };
 
-  const searching = q.trim().length > 0;
+  const nothingToShow =
+    !showImages && visibleCategories.length === 0 && categorySections.length === 0;
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
-      <div className="flex shrink-0 items-start justify-between gap-2 border-b border-[var(--color-line)] px-3 py-2.5">
-        <div className="min-w-0 flex-1">
-          {category && !searching ? (
-            <button
-              type="button"
-              onClick={() => setCategory(null)}
-              className="mb-0.5 inline-flex items-center gap-1 text-xs font-medium text-[var(--color-muted)] hover:text-[var(--color-ink)]"
-            >
-              <ArrowLeft className="size-3.5 shrink-0" />
-              Elementos
-            </button>
-          ) : null}
-          <p className="truncate text-sm font-semibold">
-            {searching ? "Resultados" : categoryMeta?.label || "Elementos"}
-          </p>
-          <p className="line-clamp-2 text-[11px] text-[var(--color-muted)]">
-            {searching
-              ? `${searchHits.length} coincidencia${searchHits.length === 1 ? "" : "s"}`
-              : categoryMeta?.hint || "Explora por categoría · clic o arrastra al lienzo."}
-          </p>
-        </div>
+      <div className="flex shrink-0 items-center gap-2 px-3 pt-3">
+        <label className="relative block min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--color-muted)]" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar elementos"
+            className="h-9 w-full min-w-0 rounded-full border border-[var(--color-line)] bg-[var(--shell-field)] pr-3 pl-8 text-xs text-[var(--shell-ink)] outline-none placeholder:text-[var(--shell-muted)] focus:border-[var(--color-gold)]"
+          />
+        </label>
         {onClose ? (
           <button
             type="button"
@@ -108,19 +134,39 @@ export function ComponentsDndPanel({
         ) : null}
       </div>
 
-      <div className="shrink-0 border-b border-[var(--color-line)] p-3">
-        <label className="relative block min-w-0">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--color-muted)]" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar elementos"
-            className="h-9 w-full min-w-0 rounded-full border border-[var(--color-line)] bg-white pr-3 pl-8 text-xs outline-none focus:border-[var(--color-gold)]"
-          />
-        </label>
+      <div className="shrink-0 overflow-x-auto px-3 pt-2.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex w-max gap-3">
+          {(
+            [
+              ["todo", "Todo"],
+              ...(onAddShared ? ([["imagenes", "Imágenes"]] as const) : []),
+              ...ELEMENT_CATEGORIES.map((cat) => [cat.id, cat.label] as const),
+            ] as const
+          ).map(([id, label]) => {
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                className={cn(
+                  "shrink-0 border-b-2 pb-1.5 text-xs font-medium transition",
+                  active
+                    ? "border-[var(--color-ink)] text-[var(--color-ink)]"
+                    : "border-transparent text-[var(--color-muted)] hover:text-[var(--color-ink)]",
+                )}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+      <div
+        ref={scrollRef}
+        className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+      >
         <div className="space-y-5 p-3 pb-8">
           {disabled ? (
             <p className="rounded-lg bg-[var(--color-coral)]/10 px-2.5 py-2 text-xs text-[var(--color-coral)]">
@@ -128,120 +174,136 @@ export function ComponentsDndPanel({
             </p>
           ) : null}
 
-          {searching ? (
-            <ElementList
-              items={searchHits}
-              disabled={disabled}
-              onAdd={onAdd}
-              onDragStartComponent={onDragStartComponent}
-              onDragEndComponent={onDragEndComponent}
-              empty="Sin coincidencias."
-            />
-          ) : category ? (
-            <div className="min-w-0 space-y-5">
-              {sections.map(({ title, items }) => (
+          {showImages && onAddShared ? (
+            <section className="min-w-0 space-y-2">
+              <SectionHead
+                title={sharedTotal > 0 ? `Imágenes · ${sharedTotal}` : "Imágenes"}
+                action={tab === "todo" && !searching && sharedTotal > 3 ? "Ver todo" : undefined}
+                onAction={() => setTab("imagenes")}
+              />
+              {imageGrid ? (
+                <VirtualGrid
+                  items={sharedItems}
+                  columns={3}
+                  rowHeight={112}
+                  scrollRef={scrollRef}
+                  hasMore={Boolean(sharedQuery.hasNextPage) && !sharedQuery.isFetchingNextPage}
+                  onLoadMore={() => {
+                    void sharedQuery.fetchNextPage();
+                  }}
+                  getKey={(item) => item.pid}
+                  renderItem={(item) => (
+                    <SharedResourceCard
+                      item={item}
+                      disabled={disabled}
+                      onPick={onAddShared}
+                      onDragStartResource={onDragStartShared}
+                      onDragEndResource={onDragEndComponent}
+                    />
+                  )}
+                />
+              ) : (
+                <SharedResourceGrid
+                  items={sharedItems.slice(0, 8)}
+                  layout="row"
+                  disabled={disabled}
+                  onPick={onAddShared}
+                  onDragStartResource={onDragStartShared}
+                  onDragEndResource={onDragEndComponent}
+                />
+              )}
+            </section>
+          ) : null}
+
+          {tab === "todo" || tab === "imagenes"
+            ? tab === "todo"
+              ? visibleCategories.map((cat) => {
+                  const items = previewItems(cat.id);
+                  const total = searching
+                    ? items.length
+                    : elementsInCategory(cat.id).length;
+                  return (
+                    <section key={cat.id} className="min-w-0 space-y-2">
+                      <SectionHead
+                        title={cat.label}
+                        action={total > items.length || !searching ? "Ver todo" : undefined}
+                        onAction={() => setTab(cat.id)}
+                      />
+                      <HScrollRow>
+                        {items.map((def) => (
+                          <ElementCard
+                            key={def.id}
+                            def={def}
+                            disabled={disabled}
+                            onAdd={() => onAdd(def)}
+                            onDragStartComponent={onDragStartComponent}
+                            onDragEndComponent={onDragEndComponent}
+                          />
+                        ))}
+                      </HScrollRow>
+                    </section>
+                  );
+                })
+              : null
+            : categorySections.map(({ title, items }) => (
                 <section key={title} className="min-w-0 space-y-2">
-                  <div className="flex items-center justify-between gap-2 px-0.5">
-                    <h3 className="min-w-0 truncate text-xs font-semibold text-[var(--color-ink)]">
-                      {title}
-                    </h3>
-                    <span className="shrink-0 text-[10px] text-[var(--color-muted)]">
-                      {items.length}
-                    </span>
-                  </div>
-                  <HScrollRow>
+                  <SectionHead title={title} />
+                  <div className="grid grid-cols-3 gap-2">
                     {items.map((def) => (
                       <ElementCard
                         key={def.id}
                         def={def}
+                        fill
                         disabled={disabled}
                         onAdd={() => onAdd(def)}
                         onDragStartComponent={onDragStartComponent}
                         onDragEndComponent={onDragEndComponent}
                       />
                     ))}
-                  </HScrollRow>
+                  </div>
                 </section>
               ))}
-              {sections.length === 0 ? (
-                <p className="text-xs text-[var(--color-muted)]">
-                  Esta categoría aún no tiene piezas.
-                </p>
-              ) : null}
-            </div>
-          ) : (
-            <div className="min-w-0 space-y-5">
-              <section className="min-w-0 space-y-2">
-                <h3 className="px-0.5 text-xs font-semibold text-[var(--color-ink)]">
-                  Recomendado para ti
-                </h3>
-                <HScrollRow>
-                  {recommended.map((def) => (
-                    <ElementCard
-                      key={def.id}
-                      def={def}
-                      disabled={disabled}
-                      onAdd={() => onAdd(def)}
-                      onDragStartComponent={onDragStartComponent}
-                      onDragEndComponent={onDragEndComponent}
-                    />
-                  ))}
-                </HScrollRow>
-              </section>
 
-              <section className="min-w-0 space-y-2">
-                <h3 className="px-0.5 text-xs font-semibold text-[var(--color-ink)]">
-                  Explora las categorías
-                </h3>
-                <div className="grid grid-cols-3 gap-2">
-                  {ELEMENT_CATEGORIES.map((cat) => {
-                    const count = elementsInCategory(cat.id).length;
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => setCategory(cat.id)}
-                        className="group flex min-w-0 flex-col items-center gap-1.5 rounded-2xl border border-[var(--color-line)] bg-white p-2 text-center transition hover:border-[var(--color-gold)]/50 hover:shadow-sm"
-                      >
-                        <span
-                          className={cn(
-                            "flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-lg text-white shadow-sm",
-                            cat.tint,
-                          )}
-                        >
-                          <i className={cat.icon} aria-hidden />
-                        </span>
-                        <span className="line-clamp-2 w-full text-[10px] font-semibold leading-tight text-[var(--color-ink)]">
-                          {cat.label}
-                        </span>
-                        <span className="text-[9px] text-[var(--color-muted)]">{count}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
+          {tab !== "todo" && tab !== "imagenes" && categorySections.length === 0 ? (
+            <p className="text-xs text-[var(--color-muted)]">
+              {searching ? "Sin coincidencias." : "Esta categoría aún no tiene piezas."}
+            </p>
+          ) : null}
 
-              <section className="min-w-0 space-y-2">
-                <div className="flex items-center justify-between gap-2 px-0.5">
-                  <h3 className="min-w-0 truncate text-xs font-semibold text-[var(--color-ink)]">
-                    Todos los elementos
-                  </h3>
-                  <span className="shrink-0 text-[10px] text-[var(--color-muted)]">
-                    {INVITE_COMPONENT_CATALOG.length}
-                  </span>
-                </div>
-                <ElementList
-                  items={INVITE_COMPONENT_CATALOG}
-                  disabled={disabled}
-                  onAdd={onAdd}
-                  onDragStartComponent={onDragStartComponent}
-                  onDragEndComponent={onDragEndComponent}
-                />
-              </section>
-            </div>
-          )}
+          {tab === "imagenes" && !showImages ? (
+            <p className="text-xs text-[var(--color-muted)]">Sin imágenes.</p>
+          ) : null}
+
+          {tab === "todo" && nothingToShow ? (
+            <p className="text-xs text-[var(--color-muted)]">Sin coincidencias.</p>
+          ) : null}
         </div>
       </div>
+    </div>
+  );
+}
+
+function SectionHead({
+  title,
+  action,
+  onAction,
+}: {
+  title: string;
+  action?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 px-0.5">
+      <h3 className="min-w-0 truncate text-xs font-semibold text-[var(--color-ink)]">{title}</h3>
+      {action && onAction ? (
+        <button
+          type="button"
+          onClick={onAction}
+          className="shrink-0 text-[11px] font-medium text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+        >
+          {action}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -258,49 +320,17 @@ function HScrollRow({ children }: { children: ReactNode }) {
   );
 }
 
-function ElementList({
-  items,
-  disabled,
-  onAdd,
-  onDragStartComponent,
-  onDragEndComponent,
-  empty,
-}: {
-  items: InviteComponentDef[];
-  disabled: boolean;
-  onAdd: (def: InviteComponentDef) => void;
-  onDragStartComponent?: (def: InviteComponentDef) => void;
-  onDragEndComponent?: () => void;
-  empty?: string;
-}) {
-  if (items.length === 0) {
-    return <p className="px-1 text-xs text-[var(--color-muted)]">{empty ?? "Sin elementos."}</p>;
-  }
-  return (
-    <div className="grid min-w-0 gap-1">
-      {items.map((def) => (
-        <ComponentRow
-          key={def.id}
-          def={def}
-          disabled={disabled}
-          onAdd={() => onAdd(def)}
-          onDragStartComponent={onDragStartComponent}
-          onDragEndComponent={onDragEndComponent}
-        />
-      ))}
-    </div>
-  );
-}
-
 function ElementCard({
   def,
   disabled,
+  fill = false,
   onAdd,
   onDragStartComponent,
   onDragEndComponent,
 }: {
   def: InviteComponentDef;
   disabled: boolean;
+  fill?: boolean;
   onAdd: () => void;
   onDragStartComponent?: (def: InviteComponentDef) => void;
   onDragEndComponent?: () => void;
@@ -326,7 +356,8 @@ function ElementCard({
       onClick={onAdd}
       title={def.hint}
       className={cn(
-        "flex w-[6.25rem] shrink-0 flex-col items-center gap-1.5 rounded-xl border border-[var(--color-line)] bg-white p-2 text-center transition",
+        "editor-element-card flex flex-col items-center gap-1.5 border border-[var(--color-line)] bg-[var(--shell-field)] text-center transition",
+        fill ? "w-full min-w-0" : "w-[6.25rem] shrink-0",
         disabled
           ? "opacity-50"
           : "cursor-grab hover:border-[var(--color-gold)] hover:shadow-sm active:cursor-grabbing",
@@ -337,72 +368,6 @@ function ElementCard({
         {def.label}
       </span>
     </button>
-  );
-}
-
-function ComponentRow({
-  def,
-  disabled,
-  onAdd,
-  onDragStartComponent,
-  onDragEndComponent,
-}: {
-  def: InviteComponentDef;
-  disabled: boolean;
-  onAdd: () => void;
-  onDragStartComponent?: (def: InviteComponentDef) => void;
-  onDragEndComponent?: () => void;
-}) {
-  function onDragStart(e: DragEvent) {
-    if (disabled) {
-      e.preventDefault();
-      return;
-    }
-    e.dataTransfer.effectAllowed = "copyMove";
-    e.dataTransfer.setData(DE_COMPONENT_DND, def.id);
-    e.dataTransfer.setData("text/plain", def.id);
-    onDragStartComponent?.(def);
-  }
-
-  return (
-    <div
-      draggable={!disabled}
-      onDragStart={onDragStart}
-      onDragEnd={() => onDragEndComponent?.()}
-      className={cn(
-        "group flex w-full min-w-0 max-w-full items-center gap-2 rounded-xl border border-transparent bg-white/75 px-1.5 py-1.5 text-left transition",
-        disabled
-          ? "pointer-events-none opacity-50"
-          : "cursor-grab hover:border-[var(--color-gold)]/50 hover:bg-white hover:shadow-sm active:cursor-grabbing",
-      )}
-    >
-      <GripVertical className="size-3.5 shrink-0 text-[var(--color-muted)]" aria-hidden />
-      <ComponentThumb def={def} />
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onAdd}
-        className="min-w-0 flex-1 overflow-hidden text-left"
-        title="Clic para agregar al diseño"
-      >
-        <span className="block truncate text-xs font-semibold text-[var(--color-ink)]">
-          {def.label}
-        </span>
-        <span className="block truncate text-[10px] leading-snug text-[var(--color-muted)]">
-          {def.hint}
-        </span>
-      </button>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onAdd}
-        title="Agregar"
-        aria-label={`Agregar ${def.label}`}
-        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-champagne)] text-[var(--color-ink)] opacity-70 transition group-hover:opacity-100 hover:bg-[var(--color-gold)] hover:text-white"
-      >
-        <Plus className="size-3.5" />
-      </button>
-    </div>
   );
 }
 
@@ -424,7 +389,7 @@ function LandscapeFill({ className }: { className?: string }) {
 export function ComponentThumb({ def, large = false }: { def: InviteComponentDef; large?: boolean }) {
   const variant =
     typeof def.defaults?.props?.variant === "string" ? def.defaults.props.variant : "";
-  const size = large ? "size-14 rounded-xl" : "size-11 rounded-lg";
+  const size = large ? "editor-element-thumb size-14" : "editor-picker-item size-11";
 
   return (
     <span
@@ -513,7 +478,7 @@ export function ComponentThumb({ def, large = false }: { def: InviteComponentDef
           ) : variant === "bubble" ? (
             <span className="rounded bg-[var(--color-coral)] px-1 text-[7px] font-bold text-white">JUN</span>
           ) : variant === "strip" ? (
-            <span className="w-[85%] rounded-sm bg-[var(--color-ink)] py-0.5 text-center text-[7px] text-white">
+            <span className="w-[85%] rounded-sm bg-[#1a1b1f] py-0.5 text-center text-[7px] text-white">
               12 JUN
             </span>
           ) : variant === "pill" ? (
@@ -610,7 +575,8 @@ export function ComponentThumb({ def, large = false }: { def: InviteComponentDef
       ) : def.type === "container" ? (
         <span
           className={cn(
-            "absolute inset-1.5 rounded-md border border-dashed border-[var(--color-ink)]/30",
+            "absolute inset-1.5 border border-dashed border-[var(--color-ink)]/30",
+            large ? "editor-element-thumb-inset" : "rounded-sm",
             variant === "comic-yellow" && "border-0 bg-[#ffd24a]",
             variant === "comic-red" && "border-0 bg-[#c41e3a]",
             variant === "comic-blue" && "border-0 bg-[#1d6bff]",

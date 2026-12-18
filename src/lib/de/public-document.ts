@@ -52,9 +52,10 @@ const RUNTIME = `
       '@keyframes deInviteFade{from{opacity:0}to{opacity:1}}',
       '@keyframes deInviteSlideUp{from{opacity:0;transform:translateY(36%)}to{opacity:1;transform:none}}',
       'body.de-scenes-open{overflow:auto}',
-      '[data-de-block-id].de-selected{outline:2px solid var(--de-accent, #C5A059);outline-offset:4px;border-radius:4px;box-shadow:0 0 0 6px color-mix(in srgb,var(--de-accent,#C5A059) 18%,transparent)}',
+      '.de-editor-mode [data-de-block-id].de-selected{outline:2px dashed #3b82f6;outline-offset:5px}',
+      '.de-editor-mode [data-de-block="stone-arch"].de-selected{outline-offset:12px}',
       '.de-editor-mode [data-de-block-id]{cursor:grab;transition:outline-color .12s ease}',
-      '.de-editor-mode [data-de-block-id].de-hover:not(.de-selected){outline:2px dashed rgba(232,200,114,.9);outline-offset:3px;border-radius:4px}',
+      '.de-editor-mode [data-de-block-id].de-hover:not(.de-selected){outline:2px solid #3b82f688;outline-offset:3px}',
       '.de-editor-mode [data-de-block-id].de-dragging{opacity:.42!important;cursor:grabbing!important}',
       '.de-editor-mode.de-is-dragging,.de-editor-mode.de-is-dragging *{user-select:none!important;-webkit-user-select:none!important;cursor:grabbing!important}',
       '.de-editor-mode [data-de-block-id].de-drop-into{outline:2px dashed var(--de-accent,#C5A059)!important;outline-offset:4px;background:color-mix(in srgb,var(--de-accent,#C5A059) 14%,transparent)}',
@@ -62,10 +63,11 @@ const RUNTIME = `
       '#de-drop-indicator::before,#de-drop-indicator::after{content:"";position:absolute;top:50%;width:9px;height:9px;border-radius:999px;background:var(--de-accent,#C5A059);border:2px solid #fff;transform:translateY(-50%)}',
       '#de-drop-indicator::before{left:-4px}',
       '#de-drop-indicator::after{right:-4px}',
-      '#de-edit-toolbar{position:fixed;z-index:2147483647;display:none;align-items:center;gap:2px;padding:2px 4px;border-radius:999px;background:rgba(18,18,22,.92);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.38);border:1px solid rgba(255,255,255,.18);font-family:system-ui,-apple-system,sans-serif;font-size:11px;line-height:1}',
+      '#de-edit-toolbar{display:none!important}',
       '#de-edit-toolbar button,#de-edit-toolbar span[data-de-tb="drag"]{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:0;border-radius:999px;background:transparent;color:#fff;cursor:pointer;padding:0;font-size:12px;font-weight:700}',
       '#de-edit-toolbar span[data-de-tb="drag"]{cursor:grab;opacity:.85}',
       '#de-edit-toolbar button:hover,#de-edit-toolbar span[data-de-tb="drag"]:hover{background:rgba(255,255,255,.16)}',
+      '@media(hover:hover){.de-editor-mode:not(:hover):not(:focus-within) :is(#de-resize-handle,#de-rotate-handle){opacity:0}}',
       ${JSON.stringify(INVITE_AUDIO_PLAYER_CSS)},
       ${JSON.stringify(INVITE_BLOCK_KIT_CSS)}
     ].join('');
@@ -1097,13 +1099,7 @@ const RUNTIME = `
       if(rot) rot.style.display = 'none';
       return;
     }
-    tb.style.display = 'inline-flex';
-    var tbW = tb.offsetWidth || 260;
-    var top = Math.max(6, Math.min(r.top - 32, innerHeight - 36));
-    if(r.top < 36) top = Math.min(r.top + 4, innerHeight - 36);
-    var left = Math.max(6, Math.min(r.left + (r.width - tbW) / 2, innerWidth - tbW - 6));
-    tb.style.top = Math.round(top) + 'px';
-    tb.style.left = Math.round(left) + 'px';
+    tb.style.display = 'none';
     if(rh){
       rh.style.display = 'block';
       rh.style.top = Math.round(Math.min(innerHeight - 14, Math.max(4, r.bottom - 6))) + 'px';
@@ -2109,7 +2105,7 @@ const RUNTIME = `
             '@keyframes deInviteEnvelope{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}',
             '@keyframes deInviteFade{from{opacity:0}to{opacity:1}}',
             '@keyframes deInviteSlideUp{from{opacity:0;transform:translateY(36%)}to{opacity:1;transform:none}}',
-            '[data-de-block-id].de-selected{outline:2px solid var(--de-accent, #C5A059);outline-offset:4px;border-radius:4px}'
+            '.de-editor-mode [data-de-block-id].de-selected{outline:2px dashed #3b82f6;outline-offset:5px}'
           ].join('');
           document.head.appendChild(st);
         }
@@ -2241,6 +2237,15 @@ const RUNTIME = `
   syncCountdownTargets();
   wireEditorHotspots();
   applyVisualEffects({ burst: false });
+  document.addEventListener('click', function(ev){
+    var node = ev.target;
+    var btn = node && node.closest ? node.closest('[data-de-rsvp-choice]') : null;
+    if(!btn) return;
+    var card = btn.closest('.de-rsvp-card');
+    if(!card) return;
+    ev.preventDefault();
+    card.classList.add('is-done');
+  });
   /* Late bind: Nairi scripts often spawn gold canvases after first paint. */
   setTimeout(function(){ suppressLegacyFx(); applyProjectRsvp(); applyInviteAudio(); applyConfigStyles(); applyHeroSrc(); syncCountdownTargets(); wireEditorHotspots(); applyVisualEffects({ burst: false }); }, 400);
   setTimeout(function(){ suppressLegacyFx(); applyProjectRsvp(); applyInviteAudio(); applyConfigStyles(); applyHeroSrc(); syncCountdownTargets(); wireEditorHotspots(); applyVisualEffects({ burst: false }); }, 1200);

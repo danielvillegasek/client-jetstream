@@ -116,7 +116,7 @@ export function MediaPicker({
       {error ? <p className="text-xs text-[var(--color-coral)]">{error}</p> : null}
 
       {browse ? (
-        <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg border border-[var(--color-line)] bg-[var(--color-ivory)] p-2">
+        <div className="editor-nest-card max-h-48 space-y-2 overflow-y-auto border border-[var(--color-line)] bg-[var(--color-ivory)]">
           {listQuery.isLoading ? (
             <p className="p-2 text-xs text-[var(--color-muted)]">Cargando…</p>
           ) : listQuery.isError ? (
@@ -142,10 +142,10 @@ export function MediaPicker({
                         setBrowse(false);
                       }}
                       className={cn(
-                        "flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs transition",
+                        "flex w-full items-center gap-2 border px-2 py-1.5 text-left text-xs transition",
                         selected
-                          ? "border-[var(--color-gold)] bg-white font-semibold"
-                          : "border-transparent bg-white/70 hover:border-[var(--color-line)]",
+                          ? "border-[var(--color-gold)] bg-[var(--shell-field)] font-semibold"
+                          : "border-transparent bg-[var(--shell-field)] hover:border-[var(--color-line)]",
                       )}
                     >
                       <i className="ri-music-2-line text-[var(--color-gold-deep)]" />
@@ -170,7 +170,7 @@ export function MediaPicker({
                       setBrowse(false);
                     }}
                     className={cn(
-                      "aspect-square overflow-hidden rounded-md border bg-white",
+                      "aspect-square overflow-hidden border bg-white",
                       selected
                         ? "border-[var(--color-gold)] ring-2 ring-[var(--color-gold)]/40"
                         : "border-[var(--color-line)]",

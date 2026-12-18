@@ -205,7 +205,7 @@ export function VariablesPanel({
         ) : null}
       </div>
 
-      <div className="flex shrink-0 gap-2 border-b border-[var(--color-line)] p-2">
+      <div className="flex shrink-0 gap-2 border-b border-[var(--color-line)] px-3 py-2">
         <label className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--color-muted)]" />
           <input
@@ -240,7 +240,7 @@ export function VariablesPanel({
             return (
               <div
                 key={row.id}
-                className="space-y-1.5 rounded-xl border border-[var(--color-line)] bg-white/80 p-2.5"
+                className="editor-var-card space-y-1.5 border border-[var(--color-line)] bg-white/80"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -251,7 +251,7 @@ export function VariablesPanel({
                       {row.key}
                     </p>
                   </div>
-                  <span className="shrink-0 rounded bg-[var(--color-champagne)] px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-[var(--color-muted)] uppercase">
+                  <span className="editor-var-badge shrink-0 bg-[var(--color-champagne)] px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-[var(--color-muted)] uppercase">
                     {INVITE_VAR_KIND_LABEL[kind]}
                   </span>
                 </div>
@@ -287,7 +287,7 @@ function VarInput({
       <div className="flex items-center gap-1.5">
         <input
           type="color"
-          className="h-8 w-9 shrink-0 cursor-pointer rounded border border-[var(--color-line)] bg-transparent p-0.5"
+          className="editor-color-swatch h-8 w-9 shrink-0 cursor-pointer border border-[var(--color-line)] bg-transparent"
           value={toColorInputValue(row.value)}
           onChange={(e) => onChange(e.target.value)}
         />

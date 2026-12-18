@@ -10,6 +10,23 @@ import {
   type InviteScreen,
 } from "@/lib/de/invite-document";
 import { applyInviteMeta, ensureInviteMeta } from "@/lib/de/invite-meta";
+import {
+  NUPS_BLOCK_CSS,
+  renderBoardingPass,
+  renderCashFund,
+  renderDressSplit,
+  renderGiftTable,
+  renderGuestPass,
+  renderHeroMotif,
+  renderLodging,
+  renderPosterWord,
+  renderPrivateGate,
+  renderRsvpCard,
+  renderSaveTheDate,
+  renderStoneArch,
+  renderWaxEnvelope,
+  type NupsRenderCtx,
+} from "@/lib/de/nups-blocks";
 
 export type CompileInviteResult = { html: string; css: string };
 
@@ -41,11 +58,13 @@ function listStr(values: Record<string, unknown>, path: string): string[] {
   return Array.isArray(cur) ? cur.map(String) : [];
 }
 
-function scheduleItems(values: Record<string, unknown>): { label: string; time: string }[] {
+function scheduleItems(
+  values: Record<string, unknown>,
+): { label: string; time: string; place: string }[] {
   const raw = values.schedule;
   if (!Array.isArray(raw)) return [];
   return raw
-    .filter((item): item is { label: string; time: string } => {
+    .filter((item): item is { label: string; time: string; place?: string } => {
       return (
         !!item &&
         typeof item === "object" &&
@@ -53,7 +72,11 @@ function scheduleItems(values: Record<string, unknown>): { label: string; time: 
         typeof (item as { time?: unknown }).time === "string"
       );
     })
-    .map((item) => ({ label: item.label, time: item.time }));
+    .map((item) => ({
+      label: item.label,
+      time: item.time,
+      place: typeof item.place === "string" ? item.place : "",
+    }));
 }
 
 /** Map InviteBlock → CONFIG.styles key (bind preferred). */
@@ -118,6 +141,7 @@ function blockInlineStyle(block: InviteBlock): string {
     const b = esc(s.background);
     parts.push(`background:${b}`, `--de-kit-bg:${b}`, `--de-player-bg:${b}`);
   }
+  if (s.opacity) parts.push(`opacity:${esc(s.opacity)}`);
   if (s.fontSize) parts.push(`font-size:${esc(s.fontSize)}`);
   if (s.fontWeight) parts.push(`font-weight:${esc(s.fontWeight)}`);
   if (s.fontFamily) parts.push(`font-family:${esc(s.fontFamily)}`);
@@ -322,6 +346,15 @@ function renderBlock(block: InviteBlock, values: Record<string, unknown>): strin
   const styleAttr = blockInlineStyle(block);
   const act = actionAttrs(block);
   const props = block.props ?? {};
+  const nupsCtx = (): NupsRenderCtx => ({
+    idAttr,
+    styleAttr,
+    act,
+    bind,
+    values,
+    props,
+    blockBind: block.bind,
+  });
 
   switch (block.type) {
     case "heading": {
@@ -344,7 +377,11 @@ function renderBlock(block: InviteBlock, values: Record<string, unknown>): strin
       const bindSrc = block.bind ? ` data-bind-src="${esc(block.bind)}"` : "";
       // Only hero-bound (or unbound) imgs get data-de-hero-src — applyHeroSrc must not stomp scene*/mascot.
       const heroMark =
-        !block.bind || block.bind === "images.hero" ? " data-de-hero-src" : "";
+        props.fixedSrc || block.bind
+          ? block.bind === "images.hero"
+            ? " data-de-hero-src"
+            : ""
+          : " data-de-hero-src";
       if (variant === "fullBleed") {
         return `<img class="de-cover-bleed" src="${esc(src)}" alt=""${bindSrc}${idAttr}${styleAttr}${act}${heroMark} />`;
       }
@@ -375,6 +412,10 @@ function renderBlock(block: InviteBlock, values: Record<string, unknown>): strin
         return `<figure class="de-photo-frame de-photo-frame--${esc(variant)}"${idAttr}${styleAttr}${act}>
   <img class="de-photo-frame-img" src="${esc(src)}" alt=""${bindSrc}${heroMark} />
 </figure>`;
+      }
+      if (variant === "sticker") {
+        const alt = props.alt ? esc(String(props.alt)) : "";
+        return `<img class="de-sticker" src="${esc(src)}" alt="${alt}"${bindSrc}${idAttr}${styleAttr}${act}${heroMark} />`;
       }
       const cls = props.className ? esc(String(props.className)) : "de-cover-photo";
       return `<img class="${cls}" src="${esc(src)}" alt=""${bindSrc}${idAttr}${styleAttr}${act}${heroMark} />`;
@@ -527,10 +568,10 @@ function renderBlock(block: InviteBlock, values: Record<string, unknown>): strin
     case "schedule": {
       const items = scheduleItems(values);
       const rows = items
-        .map(
-          (item) =>
-            `<li><span>${esc(item.label)}</span><strong>${esc(item.time)}</strong></li>`,
-        )
+        .map((item) => {
+          const place = item.place ? ` <em>${esc(item.place)}</em>` : "";
+          return `<li><span>${esc(item.label)}${place}</span><strong>${esc(item.time)}</strong></li>`;
+        })
         .join("");
       return `<section class="de-section" data-de-block="schedule"${idAttr}${styleAttr}>
   <h3>Agenda</h3>
@@ -706,6 +747,32 @@ function renderBlock(block: InviteBlock, values: Record<string, unknown>): strin
   <img class="de-mascot-img" src="${esc(src)}" alt="" loading="lazy"${bindSrc} />
 </button>`;
     }
+    case "boardingPass":
+      return renderBoardingPass(nupsCtx());
+    case "posterWord":
+      return renderPosterWord(nupsCtx());
+    case "heroMotif":
+      return renderHeroMotif(nupsCtx());
+    case "stoneArch":
+      return renderStoneArch(nupsCtx());
+    case "waxEnvelope":
+      return renderWaxEnvelope(nupsCtx());
+    case "saveTheDate":
+      return renderSaveTheDate(nupsCtx());
+    case "rsvpCard":
+      return renderRsvpCard(nupsCtx());
+    case "lodging":
+      return renderLodging(nupsCtx());
+    case "giftTable":
+      return renderGiftTable(nupsCtx());
+    case "cashFund":
+      return renderCashFund(nupsCtx());
+    case "guestPass":
+      return renderGuestPass(nupsCtx());
+    case "dressSplit":
+      return renderDressSplit(nupsCtx());
+    case "privateGate":
+      return renderPrivateGate(nupsCtx());
     case "portalOpen": {
       const src = block.bind
         ? str(values, block.bind, String(props.src ?? str(values, "images.hero", "")))
@@ -755,8 +822,8 @@ function renderEnvelopeCover(blocks: InviteBlock[], values: Record<string, unkno
 
 /** Full-bleed photo with typography stacked on top (Lirio Ximena-style). */
 function renderHeroOverlayCover(blocks: InviteBlock[], values: Record<string, unknown>): string {
-  const images = blocks.filter((b) => b.type === "image");
-  const rest = blocks.filter((b) => b.type !== "image");
+  const images = blocks.filter((b) => b.type === "image" || b.type === "heroMotif");
+  const rest = blocks.filter((b) => b.type !== "image" && b.type !== "heroMotif");
   return `${images.map((b) => renderBlock(b, values)).join("\n")}
   <div class="de-cover-overlay">
     ${rest.map((b) => renderBlock(b, values)).join("\n    ")}
@@ -817,6 +884,7 @@ function compileCss(doc: InviteDocument): string {
   --de-paper: ${t.paper};
   --de-accent: ${t.accent};
   --de-ink: ${t.ink};
+  --de-display: ${display};
 }
 body{margin:0;font-family:${body};background:var(--de-bg);color:var(--de-paper);min-height:100dvh}
 body.is-locked{overflow:hidden;height:100dvh;touch-action:none}
@@ -827,6 +895,7 @@ body.is-locked{overflow:hidden;height:100dvh;touch-action:none}
 .de-eyebrow{letter-spacing:.28em;font-size:.7rem;text-transform:uppercase;margin:0;opacity:.85;position:relative}
 .de-envelope{position:relative;width:min(72vw,16rem);aspect-ratio:3/4;margin:0 auto}
 .de-cover-photo{width:100%;height:100%;object-fit:cover;border-radius:8px;border:2px solid var(--de-accent);display:block;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.de-sticker{display:block;width:min(78vw,18rem);max-width:100%;height:auto;max-height:min(52dvh,24rem);object-fit:contain;margin:.65rem auto;background:transparent;border:0}
 .de-seal{position:absolute;left:50%;bottom:12%;transform:translateX(-50%);width:4.5rem;height:4.5rem;border-radius:999px;border:2px solid var(--de-paper);background:var(--de-accent);color:var(--de-bg);font-weight:700;cursor:pointer;font-size:.7rem;letter-spacing:.06em}
 .de-cover-badge{position:absolute;right:-.4rem;top:1rem;background:var(--de-paper);color:var(--de-ink);padding:.55rem .5rem;border-radius:4px;font-size:.65rem;line-height:1.15;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 .de-cover-badge strong{display:block;letter-spacing:.12em;text-transform:uppercase;font-size:.55rem}
@@ -1144,6 +1213,7 @@ body.is-locked{overflow:hidden;height:100dvh;touch-action:none}
 .de-screen{background-clip:padding-box}
 [data-de-block-id].de-selected{outline:2px solid var(--de-accent);outline-offset:4px;border-radius:4px}
 [data-de-nav]{cursor:pointer}
+${NUPS_BLOCK_CSS}
 `.trim();
 }
 

@@ -9,6 +9,7 @@ export type NairiScheduleItem = { label: string; time: string };
 export type DeElementStyle = {
   color?: string;
   background?: string;
+  opacity?: string;
   fontSize?: string;
   fontWeight?: string;
   fontFamily?: string;

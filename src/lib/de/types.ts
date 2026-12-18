@@ -36,6 +36,8 @@ export type DeProject = {
   /** Host → guest invite (copy / WA / email). */
   invite_message: string | null;
   form_fields: DeFormField[];
+  festivity?: string;
+  modules?: Record<string, boolean>;
   public_path: string;
   spa_path: string;
   created_at: string;
@@ -137,6 +139,8 @@ export type DeProjectCreateInput = {
   whatsapp_message?: string | null;
   invite_message?: string | null;
   form_fields?: DeFormField[];
+  festivity?: string;
+  modules?: Record<string, boolean>;
 };
 
 export type DeProjectUpdateInput = Partial<DeProjectCreateInput> & {

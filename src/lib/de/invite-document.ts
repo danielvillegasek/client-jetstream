@@ -65,7 +65,33 @@ export type InviteBlockType =
   /** Soft oval portal CTA (aniversario “presiona para ingresar”). */
   | "portalOpen"
   /** Nestable section — holds child blocks (comic bands, cards, …). */
-  | "container";
+  | "container"
+  /** Destination boarding pass (Nups Destino). */
+  | "boardingPass"
+  /** Oversized cover word or date (LOVE, 14 11 2026). */
+  | "posterWord"
+  /** Cover motif: candelabra, oil painting, or looping video. */
+  | "heroMotif"
+  /** Photo inside a stone hacienda arch. */
+  | "stoneArch"
+  /** Closed envelope with wax initials and addressee. */
+  | "waxEnvelope"
+  /** Save-the-date card that shares the invitation palette. */
+  | "saveTheDate"
+  /** In-page yes/no confirmation with events and a done state. */
+  | "rsvpCard"
+  /** Hotel, rate code, and transfers. */
+  | "lodging"
+  /** Multi-store gift list with status. */
+  | "giftTable"
+  /** Cash fund with goal and progress. */
+  | "cashFund"
+  /** Guest entry pass with table and QR. */
+  | "guestPass"
+  /** Dress code split for her, him, and colors. */
+  | "dressSplit"
+  /** Four-digit private invitation gate. */
+  | "privateGate";
 
 /** What happens when the guest taps this block (preview / public only). */
 export type InviteBlockAction = {

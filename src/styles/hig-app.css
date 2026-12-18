@@ -3,7 +3,8 @@
   Roles, not raw swatches. System text sizes are expressed in CSS pixels.
 */
 
-.hig-app {
+.hig-app,
+.project-shell {
   --color-ink: #1c1c1e;
   --color-ink-soft: #3a3a3c;
   --color-muted: #636366;
@@ -107,19 +108,23 @@
   color: var(--color-gold-deep);
 }
 
-.hig-app .bg-white {
+.hig-app .bg-white,
+.project-shell .bg-white {
   background-color: var(--color-paper);
 }
 
-.hig-app .bg-white\/80 {
+.hig-app .bg-white\/80,
+.project-shell .bg-white\/80 {
   background-color: color-mix(in srgb, var(--color-paper) 80%, transparent);
 }
 
-.hig-app .bg-white\/90 {
+.hig-app .bg-white\/90,
+.project-shell .bg-white\/90 {
   background-color: color-mix(in srgb, var(--color-paper) 90%, transparent);
 }
 
-.hig-app .bg-white\/95 {
+.hig-app .bg-white\/95,
+.project-shell .bg-white\/95 {
   background-color: color-mix(in srgb, var(--color-paper) 95%, transparent);
 }
 
@@ -128,7 +133,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .hig-app {
+  .hig-app,
+  .project-shell {
     color-scheme: dark;
     --color-ink: #f5f5f7;
     --color-ink-soft: #ebebf5;
@@ -154,7 +160,8 @@
 }
 
 @media (prefers-contrast: more) {
-  .hig-app {
+  .hig-app,
+  .project-shell {
     --color-ink: #000000;
     --color-ink-soft: #000000;
     --color-muted: #1c1c1e;
@@ -166,7 +173,8 @@
 }
 
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {
-  .hig-app {
+  .hig-app,
+  .project-shell {
     --color-ink: #ffffff;
     --color-ink-soft: #ffffff;
     --color-muted: #f5f5f7;
@@ -180,9 +188,397 @@
   }
 }
 
+/* Event studio: a dotted canvas with floating panels, in the spirit of
+   Pixelmator and Linearity. The invitation artboard keeps its own colors. */
+.project-shell {
+  position: relative;
+  display: block;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  --shell-bg: #d8d9df;
+  --shell-dot: rgb(22 23 27 / 0.1);
+  --shell-sidebar: #ffffff;
+  --shell-ink: #16171b;
+  --shell-muted: #5f6570;
+  --shell-fill: #e7e8ec;
+  --shell-selected: #c81e4e;
+  --shell-accent: #c81e4e;
+  --shell-on-accent: #ffffff;
+  --shell-link: #9d173d;
+  --shell-line: #cfd1d6;
+  --shell-paper: #ffffff;
+  --shell-field: #f3f4f6;
+  --shell-danger: #ba1a1a;
+  --shell-ok: #047857;
+  --color-ink: var(--shell-ink);
+  --color-muted: var(--shell-muted);
+  --color-ivory: var(--shell-bg);
+  --color-paper: var(--shell-paper);
+  --color-gold: var(--shell-accent);
+  --color-gold-deep: var(--shell-accent);
+  --color-coral: var(--shell-danger);
+  --color-line: var(--shell-line);
+  --hig-fill: var(--shell-fill);
+  color-scheme: light;
+  padding: 0.75rem;
+  padding-top: calc(0.75rem + env(safe-area-inset-top));
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  background-color: var(--shell-bg);
+  background-image: radial-gradient(circle, var(--shell-dot) 0.85px, transparent 0.95px);
+  background-size: 22px 22px;
+  color: var(--shell-ink);
+  font-family: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.project-shell h1,
+.project-shell h2,
+.project-shell h3 {
+  font-family: "Red Hat Text", "Instrument Sans", sans-serif;
+}
+
+.project-glass,
+.studio-panel,
+.project-more-sheet,
+.project-shell [role="menu"] {
+  background: color-mix(in srgb, var(--shell-paper) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--shell-ink) 12%, transparent);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.28);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+}
+
+.project-sidebar {
+  position: absolute;
+  z-index: 30;
+  top: 0.75rem;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  width: 16rem;
+  border-radius: 16px;
+  padding: 0.75rem;
+  gap: 0.75rem;
+}
+
+.project-stage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.project-shell[data-sidebar="open"] .project-stage {
+  padding-left: calc(16rem + 1.5rem);
+}
+
+.project-shell[data-sidebar="closed"]:not([data-size="compact"], [data-studio]) .project-stage {
+  padding-left: 8.25rem;
+}
+
+.project-shell[data-size="compact"] .project-stage {
+  padding-bottom: calc(4.25rem + env(safe-area-inset-bottom));
+}
+
+.project-shell[data-studio] {
+  --editor-gap: clamp(8px, 1vw, 12px);
+  padding: calc(var(--editor-gap) + env(safe-area-inset-top))
+    calc(var(--editor-gap) + env(safe-area-inset-right))
+    calc(var(--editor-gap) + env(safe-area-inset-bottom))
+    calc(var(--editor-gap) + env(safe-area-inset-left));
+  background-image: none;
+}
+
+.project-shell[data-studio][data-size="compact"] .project-stage {
+  padding-bottom: 4.25rem;
+}
+
+.project-icon-btn,
+.project-sidebar-reveal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--shell-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.project-sidebar-reveal {
+  position: absolute;
+  z-index: 25;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--shell-line) 80%, transparent);
+}
+
+.project-tabbar {
+  position: absolute;
+  z-index: 30;
+  right: 0.75rem;
+  bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  left: 0.75rem;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  min-height: 3.5rem;
+  padding: 0.25rem;
+  border: 1px solid color-mix(in srgb, var(--shell-line) 80%, transparent);
+  border-radius: 1.25rem;
+}
+
+.project-tab {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 0.9rem;
+  background: transparent;
+  color: var(--shell-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  text-decoration: none;
+}
+
+.project-tab i {
+  font-size: 1.25rem;
+}
+
+.project-tab.is-active {
+  background: var(--shell-accent);
+  color: var(--shell-on-accent);
+}
+
+.project-more-layer {
+  position: absolute;
+  z-index: 40;
+  inset: 0;
+}
+
+.project-more-scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgb(0 0 0 / 0.28);
+}
+
+.project-more-sheet {
+  position: absolute;
+  right: 0.75rem;
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  left: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.75rem;
+  border-radius: 1.25rem;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .project-glass,
+  .studio-panel,
+  .project-more-sheet,
+  .project-shell [role="menu"] {
+    background: var(--shell-paper);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.project-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  width: fit-content;
+  color: var(--shell-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.project-back:hover {
+  color: var(--shell-ink);
+}
+
+.project-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-inline: 0.25rem;
+}
+
+.project-sidebar-name {
+  margin: 0;
+  font-family: "Red Hat Text", "Instrument Sans", sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--shell-ink);
+}
+
+.project-chip {
+  border-radius: 999px;
+  background: var(--shell-fill);
+  padding: 0.25rem 0.5rem;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--shell-muted);
+}
+
+.project-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  color: var(--shell-muted);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.project-nav-link:hover {
+  background: var(--shell-fill);
+  color: var(--shell-ink);
+}
+
+.project-shell :focus-visible {
+  outline: 2px solid var(--shell-accent);
+  outline-offset: 2px;
+}
+
+.project-nav-link.is-active {
+  background: var(--shell-accent);
+  color: var(--shell-on-accent);
+  font-weight: 600;
+}
+
+.project-nav-group {
+  margin: 1rem 0.75rem 0.25rem;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 14px;
+  text-transform: uppercase;
+  color: var(--shell-muted);
+}
+
+.project-floor-layout {
+  display: grid;
+  min-height: 0;
+}
+
+@media (min-width: 64rem) {
+  .project-floor-layout {
+    grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .project-shell {
+    color-scheme: dark;
+    --shell-bg: #131417;
+    --shell-dot: rgb(243 244 246 / 0.16);
+    --shell-sidebar: #1e1f24;
+    --shell-ink: #f3f4f6;
+    --shell-muted: #9ca3af;
+    --shell-fill: #31333c;
+    --shell-selected: #c81e4e;
+    --shell-accent: #c81e4e;
+    --shell-on-accent: #ffffff;
+    --shell-link: #ff6b93;
+    --shell-line: #383a44;
+    --shell-paper: #1e1f24;
+    --shell-field: #272930;
+    --shell-danger: #f87171;
+    --shell-ok: #34d399;
+  }
+}
+
+/* The invitation editor sits inside the event shell. Its chrome follows the
+   Hacienda ladder instead of the studio gray scale. */
+.project-shell .hig-app {
+  --color-ink: var(--shell-ink);
+  --color-ink-soft: var(--shell-ink);
+  --color-muted: var(--shell-muted);
+  --color-champagne: var(--shell-selected);
+  --color-ivory: var(--shell-bg);
+  --color-paper: var(--shell-paper);
+  --color-blush: var(--shell-selected);
+  --color-gold: var(--shell-accent);
+  --color-gold-deep: var(--shell-accent);
+  --color-sage: var(--shell-muted);
+  --color-coral: var(--shell-danger);
+  --color-line: var(--shell-line);
+  --hig-bar: var(--shell-paper);
+  --hig-fill: var(--shell-fill);
+  background: transparent;
+  color: var(--shell-ink);
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.project-shell .hig-app .hig-primary,
+.project-shell .hig-app .bg-\[var\(--color-gold\)\] {
+  background: var(--shell-accent);
+  color: var(--shell-on-accent);
+}
+
+.project-shell .hig-app .text-\[var\(--color-gold\)\] {
+  color: var(--shell-accent);
+}
+
+/* Tailwind keeps literal white. Chrome follows the shell ladder; the
+   invitation artboard and thumbnail art stay on their own paper. */
+.project-shell .bg-white\/70,
+.project-shell .bg-white\/75,
+.project-shell .hover\:bg-white:hover {
+  background-color: var(--shell-field);
+}
+
+.project-shell .invite-artboard,
+.project-shell .invite-artboard iframe {
+  background-color: #fff;
+}
+
+.project-shell .bg-\[var\(--shell-accent\)\],
+.project-shell .hover\:bg-\[var\(--color-gold\)\]:hover,
+.project-shell .hig-app .hover\:bg-\[var\(--color-gold\)\]:hover {
+  color: var(--shell-on-accent);
+}
+
+.project-shell .code-surface {
+  background: #1a1b1f;
+  color: #f4f3f8;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hig-app,
-  .hig-app * {
+  .hig-app *,
+  .project-shell,
+  .project-shell * {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

@@ -75,7 +75,7 @@ export function EffectsPanel({ value, onChange, onClose }: EffectsPanelProps) {
                   "rounded-xl border px-2.5 py-2 text-left text-xs transition",
                   draft.preset === meta.id
                     ? "border-[var(--color-gold)] bg-white shadow-sm"
-                    : "border-[var(--color-line)] bg-white/70 hover:bg-white",
+                    : "border-[var(--color-line)] bg-[var(--shell-field)] hover:bg-[var(--shell-fill)]",
                 )}
               >
                 <span className="block font-semibold text-[var(--color-ink)]">{meta.label}</span>
@@ -318,7 +318,7 @@ export function EffectsPanel({ value, onChange, onClose }: EffectsPanelProps) {
                 <input
                   type="color"
                   disabled={!c.enabled}
-                  className="h-8 w-9 shrink-0 cursor-pointer rounded border border-[var(--color-line)] bg-transparent p-0.5"
+                  className="editor-color-swatch h-8 w-9 shrink-0 cursor-pointer border border-[var(--color-line)] bg-transparent"
                   value={/^#[0-9A-Fa-f]{6}$/.test(c.color) ? c.color : "#E8C872"}
                   onChange={(e) => patchCursor({ color: e.target.value })}
                 />

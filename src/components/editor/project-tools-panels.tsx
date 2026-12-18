@@ -422,30 +422,35 @@ export function SeatingPanel({
 
 export function CodePanel({
   html,
-  css,
+  document,
   onCopySuccess,
   onClose,
 }: {
   html: string;
-  css: string;
+  document: unknown;
   onCopySuccess?: () => void;
   onClose?: () => void;
 }) {
-  const [tab, setTab] = useState<"html" | "css">("html");
+  const [tab, setTab] = useState<"html" | "json">("html");
   const [copied, setCopied] = useState(false);
-
-  const content = tab === "html" ? html : css;
+  const json = document ? JSON.stringify(document, null, 2) : "";
+  const content = tab === "html" ? html : json;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PanelHeader title="Código compilado" subtitle="Solo lectura (generado desde bloques)" onClose={onClose} />
+      <PanelHeader
+        title="Código"
+        subtitle={tab === "html" ? "HTML compilado, solo lectura" : "Documento JSON del diseño, solo lectura"}
+        onClose={onClose}
+      />
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--color-line)] px-3 py-2">
-        <div className="inline-flex rounded-lg bg-white p-0.5 text-xs border border-[var(--color-line)]">
+        <div className="editor-switch inline-flex bg-white text-xs border border-[var(--color-line)]" role="group" aria-label="Tipo de código">
           <button
             type="button"
             onClick={() => setTab("html")}
+            aria-pressed={tab === "html"}
             className={cn(
-              "rounded-md px-2.5 py-1 font-medium",
+              "px-2.5 py-1 font-medium",
               tab === "html" ? "bg-[var(--color-ink)] text-[var(--color-champagne)]" : "text-[var(--color-muted)]",
             )}
           >
@@ -453,13 +458,14 @@ export function CodePanel({
           </button>
           <button
             type="button"
-            onClick={() => setTab("css")}
+            onClick={() => setTab("json")}
+            aria-pressed={tab === "json"}
             className={cn(
-              "rounded-md px-2.5 py-1 font-medium",
-              tab === "css" ? "bg-[var(--color-ink)] text-[var(--color-champagne)]" : "text-[var(--color-muted)]",
+              "px-2.5 py-1 font-medium",
+              tab === "json" ? "bg-[var(--color-ink)] text-[var(--color-champagne)]" : "text-[var(--color-muted)]",
             )}
           >
-            CSS
+            JSON
           </button>
         </div>
         <button
@@ -478,8 +484,8 @@ export function CodePanel({
       </div>
       <textarea
         readOnly
-        value={content}
-        className="min-h-0 flex-1 resize-none bg-[var(--color-ink)] p-3 font-mono text-[11px] leading-relaxed text-white outline-none"
+        value={content || (tab === "json" ? "Este diseño todavía no tiene un documento JSON." : "")}
+        className="editor-code code-surface min-h-0 flex-1 resize-none p-3 font-mono text-[11px] leading-relaxed outline-none"
       />
     </div>
   );
@@ -592,7 +598,7 @@ export function ShareModal({
   title: string;
   publicUrl: string;
   status: string;
-  onStatusChange: (next: string) => void;
+  onStatusChange?: (next: string) => void;
   onOpenSharePreview: () => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -602,11 +608,13 @@ export function ShareModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/45 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-[var(--color-line)] bg-white p-6 shadow-2xl"
+        role="dialog"
+        aria-label="Compartir invitación"
+        className="max-h-full w-full max-w-md overflow-y-auto rounded-2xl border border-[var(--color-line)] bg-white p-4 shadow-2xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-2">
@@ -619,6 +627,7 @@ export function ShareModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Cerrar opciones para compartir"
             className="rounded-full p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-champagne)]"
           >
             <X className="size-4" />
@@ -632,17 +641,17 @@ export function ShareModal({
               <p className="text-[11px] text-[var(--color-muted)]">
                 {status === "published"
                   ? "Publicado — visible para tus invitados"
-                  : "Borrador — recuerda publicar y guardar"}
+                  : onStatusChange ? "Borrador — recuerda publicar y guardar" : "Publica la invitación desde Inicio"}
               </p>
             </div>
-            <select
+            {onStatusChange && <select
               value={status}
               onChange={(e) => onStatusChange(e.target.value)}
               className="h-8 rounded-lg border border-[var(--color-line)] bg-white px-2 text-xs font-semibold"
             >
               <option value="draft">Borrador</option>
               <option value="published">Publicado</option>
-            </select>
+            </select>}
           </div>
 
           <div className="space-y-1.5">
@@ -740,13 +749,15 @@ export function QuickAddComponentPopover({
 
   if (!open) return null;
 
-  const left = Math.min(Math.max(12, x), window.innerWidth - 310);
-  const top = Math.min(Math.max(12, y), window.innerHeight - 390);
-
   return (
     <div
-      className="fixed z-50 flex max-h-[24rem] w-[18.5rem] flex-col rounded-2xl border border-[var(--color-line)] bg-white shadow-2xl"
-      style={{ left, top }}
+      className="editor-picker fixed z-50 flex w-[18.5rem] flex-col border border-[var(--color-line)] bg-white shadow-2xl"
+      style={{
+        maxWidth: "calc(100vw - 24px)",
+        maxHeight: "min(24rem, 100dvh - 24px)",
+        left: `clamp(12px, ${x}px, 100vw - 18.5rem - 12px)`,
+        top: `clamp(12px, ${y}px, 100dvh - 24rem - 12px)`,
+      }}
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--color-line)] px-3 py-2">
@@ -754,6 +765,7 @@ export function QuickAddComponentPopover({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Cerrar selector de bloques"
           className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-champagne)]"
         >
           <X className="size-3.5" />
@@ -767,7 +779,7 @@ export function QuickAddComponentPopover({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar componente…"
-            className="h-8 w-full rounded-md border border-[var(--color-line)] bg-[var(--color-ivory)] pr-2 pl-8 text-xs outline-none focus:border-[var(--color-gold)]"
+            className="editor-picker-search h-8 w-full border border-[var(--color-line)] bg-[var(--color-ivory)] pr-2 pl-8 text-xs outline-none focus:border-[var(--color-gold)]"
           />
         </label>
       </div>
@@ -780,7 +792,7 @@ export function QuickAddComponentPopover({
               onPick(def);
               onClose();
             }}
-            className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-[var(--color-champagne)]/70"
+            className="editor-picker-item flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-[var(--color-champagne)]/70"
           >
             <ComponentThumb def={def} />
             <div className="min-w-0 flex-1">

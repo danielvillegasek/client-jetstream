@@ -1,4 +1,5 @@
 import {
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronUp,
@@ -6,9 +7,14 @@ import {
   Eye,
   EyeOff,
   GripVertical,
+  ImageIcon,
+  Layers,
+  MailOpen,
+  MousePointer2,
   Plus,
   Settings2,
   Trash2,
+  Type,
 } from "lucide-react";
 import { useEffect, useState, type DragEvent } from "react";
 
@@ -25,6 +31,9 @@ import {
   DE_COMPONENT_DND,
   dropEffectFor,
   isComponentDrag,
+  isSharedDrag,
+  readSharedDrag,
+  type SharedResourceDrag,
 } from "@/lib/de/invite-dnd";
 import type { InviteBlock, InviteDocument, InviteScreen } from "@/lib/de/invite-document";
 import { cn } from "@/lib/utils";
@@ -59,6 +68,19 @@ const BLOCK_LABEL: Record<string, string> = {
   mascot: "Mascota",
   portalOpen: "Portal circular",
   container: "Contenedor",
+  boardingPass: "Boleto de destino",
+  posterWord: "Cartel tipográfico",
+  heroMotif: "Motivo de portada",
+  stoneArch: "Arco de cantera",
+  waxEnvelope: "Sobre con lacre",
+  saveTheDate: "Save the date",
+  rsvpCard: "Confirmación",
+  lodging: "Hospedaje",
+  giftTable: "Mesa universal",
+  cashFund: "Fondo",
+  guestPass: "Pase de invitado",
+  dressSplit: "Vestimenta",
+  privateGate: "Entrada privada",
 };
 
 type LayerCtx = {
@@ -80,12 +102,15 @@ type LayersDndPanelProps = {
   onMoveBlock: (screenId: string, blockId: string, target: BlockDropTarget) => void;
   onMoveBlockToScreen: (blockId: string, targetRole: "cover" | "content") => void;
   onInsertComponent: (def: InviteComponentDef, target: BlockDropTarget) => void;
+  onInsertShared?: (item: SharedResourceDrag, target: BlockDropTarget) => void;
   onDuplicateBlock: (blockId: string) => void;
   onToggleVisible: (blockId: string) => void;
   onRemoveBlock: (blockId: string) => void;
   onQuickAddAt?: (target: BlockDropTarget) => void;
   onConfigureScreen: (role: "cover" | "content") => void;
   onClose?: () => void;
+  studio?: boolean;
+  onBackHome?: () => void;
 };
 
 /** Full InviteDocument layers tree with DnD nesting, quick item actions, & right-click menu. */
@@ -99,13 +124,17 @@ export function LayersDndPanel({
   onMoveBlock,
   onMoveBlockToScreen,
   onInsertComponent,
+  onInsertShared,
   onDuplicateBlock,
   onToggleVisible,
   onRemoveBlock,
   onQuickAddAt,
   onConfigureScreen,
   onClose,
+  studio = false,
+  onBackHome,
 }: LayersDndPanelProps) {
+  const [query, setQuery] = useState("");
   const cover = doc?.screens.find((s) => s.role === "cover");
   const content = doc?.screens.find((s) => s.role === "content");
   const activeScreen: InviteScreen | undefined =
@@ -150,12 +179,19 @@ export function LayersDndPanel({
   }
 
   function acceptComponentDrop(e: DragEvent, target: BlockDropTarget) {
+    const shared = readSharedDrag(e.dataTransfer);
+    if (shared && onInsertShared) {
+      e.preventDefault();
+      onInsertShared(shared, target);
+      clearDrag();
+      return true;
+    }
     const raw =
       e.dataTransfer.getData(DE_COMPONENT_DND) ||
       (isComponentDrag(Array.from(e.dataTransfer.types))
         ? e.dataTransfer.getData("text/plain")
         : "");
-    if (!raw) return false;
+    if (!raw || raw.startsWith("shared:")) return false;
     const def =
       INVITE_COMPONENT_CATALOG.find((d) => d.id === raw) ||
       INVITE_COMPONENT_CATALOG.find((d) => d.label === raw);
@@ -169,7 +205,8 @@ export function LayersDndPanel({
   function allowDragOver(e: DragEvent) {
     if (!canMutate) return;
     e.preventDefault();
-    e.dataTransfer.dropEffect = dropEffectFor(Array.from(e.dataTransfer.types));
+    const types = Array.from(e.dataTransfer.types);
+    e.dataTransfer.dropEffect = isSharedDrag(types) ? "copy" : dropEffectFor(types);
   }
 
   function renderList(blocks: InviteBlock[], parentId: string | null, depth: number) {
@@ -178,6 +215,7 @@ export function LayersDndPanel({
         <DropGap
           active={sameTarget(overTarget, { parentId, index: 0 })}
           enabled={canMutate}
+          compact={studio}
           depth={depth}
           onDragOver={(e) => {
             allowDragOver(e);
@@ -191,10 +229,13 @@ export function LayersDndPanel({
         />
         {blocks.map((block, index) => {
           const kids = block.type === "container" ? (block.children ?? []) : null;
+          const needle = query.trim().toLowerCase();
+          if (needle && !layerMatches(block, needle)) return null;
           return (
             <div key={block.id}>
               <BlockRow
                 block={block}
+                studio={studio}
                 depth={depth}
                 selected={selectedBlockId === block.id}
                 dragging={dragId === block.id}
@@ -218,7 +259,6 @@ export function LayersDndPanel({
                   if (!canMutate) return;
                   e.preventDefault();
                   e.stopPropagation();
-                  onSelect(block.id);
                   setCtx({
                     x: Math.min(e.clientX, window.innerWidth - 200),
                     y: Math.min(e.clientY, window.innerHeight - 280),
@@ -292,6 +332,7 @@ export function LayersDndPanel({
               <DropGap
                 active={sameTarget(overTarget, { parentId, index: index + 1 })}
                 enabled={canMutate}
+                compact={studio}
                 depth={depth}
                 onDragOver={(e) => {
                   allowDragOver(e);
@@ -311,7 +352,8 @@ export function LayersDndPanel({
   }
 
   return (
-    <div className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
+    <div className={cn("relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden", studio && "gap-4")}>
+      {studio ? null : (
       <div className="flex shrink-0 items-start justify-between gap-2 border-b border-[var(--color-line)] px-3 py-2.5">
         <div>
           <p className="text-sm font-semibold">Capas</p>
@@ -329,9 +371,10 @@ export function LayersDndPanel({
           </button>
         ) : null}
       </div>
+      )}
 
-      <div className="shrink-0 space-y-1.5 border-b border-[var(--color-line)] p-2.5">
-        <p className="px-1 text-[10px] font-semibold tracking-wider text-[var(--color-muted)] uppercase">
+      <div className={cn("shrink-0", studio ? "flex flex-col gap-1.5 p-0" : "space-y-1.5 border-b border-[var(--color-line)] p-2.5")}>
+        <p className="px-1 text-[12px] leading-[14px] font-semibold tracking-wider text-[var(--color-muted)] uppercase">
           Pantallas
         </p>
         <ScreenRow
@@ -341,6 +384,7 @@ export function LayersDndPanel({
           count={cover ? countBlocksDeep(cover.blocks) : 0}
           onClick={() => onScene("cover")}
           onConfigure={() => onConfigureScreen("cover")}
+          compact={studio}
         />
         <ScreenRow
           label={content?.settings?.label?.trim() || "Contenido"}
@@ -349,18 +393,25 @@ export function LayersDndPanel({
           count={content ? countBlocksDeep(content.blocks) : 0}
           onClick={() => onScene("invite")}
           onConfigure={() => onConfigureScreen("content")}
+          compact={studio}
+          icon="ri-article-line"
         />
         <ScreenRow
           label="Diseño Compartir"
-          hint="Vista previa WhatsApp y navegador"
+          hint="Vista previa de WhatsApp"
           active={scene === "share"}
           count={null}
           onClick={() => onScene("share")}
+          compact={studio}
+          icon="ri-share-forward-line"
         />
       </div>
 
       <div
-        className="min-h-0 min-w-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto overscroll-contain p-2"
+        className={cn(
+          "min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain",
+          studio ? "p-0" : "space-y-0.5 p-2",
+        )}
         onDragOver={allowDragOver}
         onDragLeave={() => setOverTarget(null)}
         onDrop={(e) => {
@@ -375,16 +426,26 @@ export function LayersDndPanel({
         }}
       >
         <div className="mb-1 flex items-center justify-between px-1">
-          <p className="text-[10px] font-semibold tracking-wider text-[var(--color-muted)] uppercase">
-            Bloques
+          <p className="text-[12px] leading-[14px] font-semibold tracking-wider text-[var(--color-muted)] uppercase">
+            {studio
+              ? `Bloques · ${scene === "cover" ? "Portada" : scene === "share" ? "Compartir" : "Contenido"}`
+              : "Bloques"}
           </p>
-          {canMutate && activeScreen && onQuickAddAt ? (
+          {studio && activeScreen ? (
+            <span className="font-mono text-[12px] text-[var(--color-muted)] tabular-nums">
+              {countBlocksDeep(activeScreen.blocks)}
+            </span>
+          ) : null}
+          {!studio && canMutate && activeScreen && onQuickAddAt ? (
             <button
               type="button"
               onClick={() =>
                 onQuickAddAt({ parentId: null, index: activeScreen.blocks.length })
               }
-              className="inline-flex min-h-11 items-center gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-paper)] px-3 text-[15px] font-semibold text-[var(--color-ink)] hover:bg-[var(--hig-fill)]"
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-paper)] font-semibold text-[var(--color-ink)] hover:bg-[var(--hig-fill)]",
+                studio ? "min-h-7 px-2 text-[12px]" : "min-h-11 px-3 text-[15px]",
+              )}
             >
               <Plus className="size-3" />
               Agregar
@@ -404,7 +465,9 @@ export function LayersDndPanel({
         ) : (
           <>
             {renderList(activeScreen.blocks, null, 0)}
-            {activeScreen.blocks.length === 0 ? (
+            {query.trim() && !activeScreen.blocks.some((block) => layerMatches(block, query.trim().toLowerCase())) ? (
+              <p className="p-2 text-xs text-[var(--color-muted)]">No hay capas que coincidan.</p>
+            ) : activeScreen.blocks.length === 0 ? (
               <DropGap
                 active={sameTarget(overTarget, { parentId: null, index: 0 })}
                 enabled={canMutate}
@@ -424,11 +487,40 @@ export function LayersDndPanel({
         )}
       </div>
 
+      {studio ? (
+        <div className="flex shrink-0 flex-col gap-2 border-t border-[var(--color-line)] pt-2">
+          <label className="relative block">
+            <i className="ri-search-line pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[var(--color-muted)]" aria-hidden />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar capa o bloque..."
+              aria-label="Buscar capa o bloque"
+              className="editor-edge-control h-8 w-full border border-[var(--color-line)] bg-[var(--shell-field)] pr-3 pl-8 text-[12px] text-[var(--color-ink)] placeholder:text-[var(--color-muted)]"
+            />
+          </label>
+          {onBackHome ? (
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="editor-edge-control flex h-8 items-center justify-between bg-[var(--shell-field)]/60 px-2.5 text-[12px] font-medium text-[var(--color-muted)] hover:bg-[var(--hig-fill)] hover:text-[var(--color-ink)]"
+            >
+              <span className="inline-flex items-center gap-2">
+                <i className="ri-home-4-line" aria-hidden />
+                Volver a Inicio
+              </span>
+              <i className="ri-arrow-right-line" aria-hidden />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {ctx ? (
         <div
           role="menu"
-          className="fixed z-50 min-w-[12.5rem] rounded-xl border border-[var(--color-line)] bg-white p-1.5 text-xs shadow-xl"
-          style={{ left: ctx.x, top: ctx.y }}
+          className="editor-menu fixed z-50 min-w-[12.5rem] border border-[var(--color-line)] bg-white text-xs shadow-xl"
+          style={{ left: ctx.x, top: ctx.y, maxHeight: `calc(100dvh - ${ctx.y + 12}px)` }}
           onPointerDown={(e) => e.stopPropagation()}
         >
           <p className="truncate px-2 py-1 text-[10px] font-semibold tracking-wider text-[var(--color-muted)] uppercase">
@@ -571,7 +663,7 @@ function CtxItem({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition disabled:opacity-40",
+        "flex w-full items-center gap-2 px-2 py-1.5 text-left transition disabled:opacity-40",
         danger
           ? "text-[var(--color-coral)] hover:bg-[var(--color-coral)]/10"
           : "text-[var(--color-ink)] hover:bg-[var(--color-champagne)]",
@@ -584,6 +676,12 @@ function CtxItem({
   );
 }
 
+function layerMatches(block: InviteBlock, needle: string): boolean {
+  const label = (BLOCK_LABEL[block.type] ?? block.type).toLowerCase();
+  if (label.includes(needle)) return true;
+  return (block.children ?? []).some((child) => layerMatches(child, needle));
+}
+
 function ScreenRow({
   label,
   hint,
@@ -591,6 +689,8 @@ function ScreenRow({
   count,
   onClick,
   onConfigure,
+  compact = false,
+  icon,
 }: {
   label: string;
   hint?: string;
@@ -598,42 +698,112 @@ function ScreenRow({
   count: number | null;
   onClick: () => void;
   onConfigure?: () => void;
+  compact?: boolean;
+  icon?: string;
 }) {
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-current={active ? "true" : undefined}
+        className={cn(
+          "editor-screen-card flex w-full items-center justify-between gap-2 border text-left",
+          active
+            ? "border-[var(--color-gold)] bg-[var(--shell-field)] shadow-sm"
+            : "border-[var(--color-line)] bg-[var(--shell-field)]/60 hover:bg-[var(--shell-field)]",
+        )}
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span
+            className={cn(
+              "editor-screen-thumb flex size-8 shrink-0 items-center justify-center border",
+              !icon
+                ? "border-[#c98c5b] bg-[#fdf8ee]"
+                : "border-[var(--color-line)] bg-[var(--hig-fill)] text-[var(--color-muted)]",
+            )}
+            aria-hidden
+          >
+            {icon ? <i className={cn(icon, "text-[14px]")} /> : null}
+          </span>
+          <span className="min-w-0">
+            <span className={cn("block truncate text-[13px] leading-[18px] text-[var(--color-ink)]", active ? "font-semibold" : "font-medium")}>{label}</span>
+            {hint ? <span className="block truncate text-[12px] leading-4 text-[var(--color-muted)]">{hint}</span> : null}
+          </span>
+        </span>
+        {count != null ? (
+          <span
+            className={cn(
+              "shrink-0 rounded-full bg-[var(--hig-fill)] px-2 py-0.5 font-mono text-[12px] leading-4 tabular-nums",
+              active ? "text-[var(--color-gold)]" : "text-[var(--color-muted)]",
+            )}
+          >
+            {count}
+          </span>
+        ) : null}
+      </button>
+    );
+  }
   return (
     <div
       className={cn(
-        "flex items-center gap-1 rounded-xl border px-2 py-1.5 transition",
+        "flex items-center border transition",
+        compact ? "gap-2 rounded-lg px-2.5 py-2" : "gap-1 rounded-xl px-2 py-1.5",
         active
-          ? "border-[var(--color-ink)] bg-[var(--color-paper)] shadow-sm"
-          : "border-[var(--color-line)] bg-[var(--hig-fill)] hover:bg-[var(--color-paper)]",
+          ? compact
+            ? "border-[var(--color-gold)] bg-[var(--hig-fill)] shadow-sm"
+            : "border-[var(--color-ink)] bg-[var(--color-paper)] shadow-sm"
+          : compact
+            ? "border-[var(--color-line)] bg-[var(--hig-fill)]/60 hover:bg-[var(--hig-fill)]"
+            : "border-[var(--color-line)] bg-[var(--hig-fill)] hover:bg-[var(--color-paper)]",
       )}
     >
       <button
         type="button"
         onClick={onClick}
         aria-current={active ? "true" : undefined}
-        className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
+        className={cn(
+          "flex min-w-0 flex-1 items-center text-left",
+          compact ? "gap-2.5" : "min-h-11 gap-2",
+        )}
       >
-        {active ? (
+        {compact ? (
+          <span
+            className={cn(
+              "editor-screen-thumb flex size-8 shrink-0 items-center justify-center border",
+              active
+                ? "border-[#c98c5b] bg-[#fdf8ee]"
+                : "border-[var(--color-line)] bg-[var(--color-paper)] text-[var(--color-muted)]",
+            )}
+            aria-hidden
+          >
+            {active || !icon ? null : <i className={cn(icon, "text-[13px]")} />}
+          </span>
+        ) : active ? (
           <Check className="size-4 shrink-0 text-[var(--color-ink)]" aria-hidden />
         ) : (
           <span className="size-4 shrink-0" aria-hidden />
         )}
         <span className="min-w-0 flex-1">
         <span className="flex items-center justify-between gap-2">
-          <span className="truncate text-[15px] font-semibold text-[var(--color-ink)]">{label}</span>
+          <span className={cn("truncate text-[var(--color-ink)]", compact ? "text-[12px] leading-4 font-medium" : "text-[15px] font-semibold")}>{label}</span>
           {count != null ? (
-            <span className="shrink-0 rounded-full bg-[var(--color-champagne)] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-[var(--color-ink)]">
+            <span
+              className={cn(
+                "shrink-0 rounded-full px-2 py-0.5 font-mono text-[12px] leading-4 tabular-nums",
+                active ? "bg-[var(--color-paper)] text-[var(--color-gold)]" : "bg-[var(--color-paper)] text-[var(--color-muted)]",
+              )}
+            >
               {count}
             </span>
           ) : null}
         </span>
         {hint ? (
-          <span className="block truncate text-[13px] text-[var(--color-muted)]">{hint}</span>
+          <span className={cn("block truncate text-[var(--color-muted)]", compact ? "text-[12px] leading-4" : "text-[13px]")}>{hint}</span>
         ) : null}
         </span>
       </button>
-      {onConfigure ? (
+      {onConfigure && !compact ? (
         <button
           type="button"
           onClick={(e) => {
@@ -642,7 +812,10 @@ function ScreenRow({
           }}
           title={`Configurar ${label}`}
           aria-label={`Configurar ${label}`}
-          className="flex size-11 shrink-0 items-center justify-center rounded-lg text-[var(--color-muted)] hover:bg-[var(--hig-fill)] hover:text-[var(--color-ink)]"
+          className={cn(
+            "flex shrink-0 items-center justify-center rounded-lg text-[var(--color-muted)] hover:bg-[var(--hig-fill)] hover:text-[var(--color-ink)]",
+            compact ? "size-6" : "size-11",
+          )}
         >
           <Settings2 className="size-4" />
         </button>
@@ -656,6 +829,7 @@ function DropGap({
   enabled,
   tall,
   label,
+  compact = false,
   depth = 0,
   onDragOver,
   onDrop,
@@ -664,6 +838,7 @@ function DropGap({
   enabled: boolean;
   tall?: boolean;
   label?: string;
+  compact?: boolean;
   depth?: number;
   onDragOver: (e: DragEvent) => void;
   onDrop: (e: DragEvent) => void;
@@ -681,7 +856,9 @@ function DropGap({
         "mx-1 rounded-md transition-all",
         tall
           ? "flex min-h-12 items-center justify-center border border-dashed px-2 py-2 text-center text-[11px]"
-          : "h-2",
+          : compact
+            ? "h-1"
+            : "h-2",
         active
           ? "h-4 border-2 border-dashed border-[var(--color-gold)] bg-[var(--color-gold)]/20"
           : tall
@@ -694,8 +871,15 @@ function DropGap({
   );
 }
 
+const layerIcons: Record<string, typeof Layers> = {
+  heading: Type, text: Type, image: ImageIcon, stoneArch: ImageIcon, heroMotif: ImageIcon,
+  date: CalendarDays, calendar: CalendarDays, dateBadge: CalendarDays, schedule: CalendarDays,
+  seal: MailOpen, button: MousePointer2, envelopeArt: MailOpen, waxEnvelope: MailOpen,
+};
+
 function BlockRow({
   block,
+  studio = false,
   depth,
   selected,
   dragging,
@@ -718,6 +902,7 @@ function BlockRow({
   onDropInto,
 }: {
   block: InviteBlock;
+  studio?: boolean;
   depth: number;
   selected: boolean;
   dragging: boolean;
@@ -744,6 +929,8 @@ function BlockRow({
     typeof block.props?.variant === "string" ? block.props.variant : null;
   const childCount = block.type === "container" ? (block.children?.length ?? 0) : null;
   const hidden = block.visible === false;
+  const Icon = layerIcons[block.type] ?? Layers;
+  const tag = variant || block.bind?.split(".").pop() || (childCount != null ? String(childCount) : block.type);
 
   function onDragStartEv(e: DragEvent) {
     if (!canMutate) return;
@@ -778,10 +965,13 @@ function BlockRow({
       }}
       style={{ marginLeft: depth * 8 }}
       className={cn(
-        "group flex items-center gap-1 rounded-lg border px-1 py-1 transition",
+        "editor-layer-row group flex items-center border transition",
+        studio ? "gap-1.5 bg-[var(--shell-field)] pr-0.5 pl-1.5" : "gap-1 bg-[var(--hig-fill)] px-1 py-1",
         selected
-          ? "border-[var(--color-ink)] bg-[var(--color-paper)] shadow-sm"
-          : "border-transparent bg-[var(--color-paper)] hover:border-[var(--color-line)]",
+          ? studio
+            ? "border-[#3b82f6] bg-[var(--hig-fill)]"
+            : "border-[var(--color-ink)] bg-[var(--color-paper)] shadow-sm"
+          : "border-transparent hover:border-[var(--color-line)]",
         dragging && "opacity-40",
         hidden && "opacity-55",
         dropIntoActive && "border-[var(--color-gold)] bg-[var(--color-gold)]/15 ring-1 ring-[var(--color-gold)]",
@@ -793,22 +983,36 @@ function BlockRow({
       <button
         type="button"
         onClick={onSelect}
-        className="min-w-0 flex-1 truncate px-1 py-0.5 text-left text-xs font-medium text-[var(--color-ink)]"
+        aria-pressed={selected}
+        title={label}
+        className="flex h-9 min-w-0 flex-1 items-center gap-2 text-left text-[13px] leading-4 font-medium text-[var(--color-ink)]"
       >
-        <span className={cn(hidden && "line-through")}>{label}</span>
-        {variant ? (
+        {studio ? (
+          <span className={cn("editor-layer-icon grid size-5 shrink-0 place-items-center", selected ? "bg-blue-500/20 text-[var(--editor-blue-label)]" : "bg-[var(--hig-fill)] text-[var(--color-muted)]")}>
+            <Icon size={13} />
+          </span>
+        ) : null}
+        <span className={cn("truncate", hidden && "line-through", selected && "font-semibold")}>{label}</span>
+        {!studio && variant ? (
           <span className="ml-1 text-[10px] font-normal text-[var(--color-muted)]">· {variant}</span>
-        ) : block.bind ? (
+        ) : !studio && block.bind ? (
           <span className="ml-1 text-[10px] font-normal text-[var(--color-muted)]">· {block.bind}</span>
         ) : null}
-        {childCount != null ? (
+        {!studio && childCount != null ? (
           <span className="ml-1 text-[10px] font-normal text-[var(--color-muted)]">
             ({childCount})
           </span>
         ) : null}
       </button>
+      {studio ? (
+        <span title={block.bind || tag} className="max-w-[24%] truncate font-mono text-[12px] leading-4 text-[var(--color-muted)]">
+          {tag}
+        </span>
+      ) : null}
 
-      <div className="flex shrink-0 items-center opacity-0 transition group-hover:opacity-100">
+      <div className={cn("flex shrink-0 items-center", studio ? "" : "opacity-0 transition group-hover:opacity-100")}>
+        {studio ? null : (
+        <>
         <button
           type="button"
           disabled={!canUp}
@@ -847,6 +1051,8 @@ function BlockRow({
         >
           <Copy className="size-3" />
         </button>
+        </>
+        )}
         <button
           type="button"
           onClick={(e) => {
@@ -854,11 +1060,15 @@ function BlockRow({
             onToggleVisible();
           }}
           title={hidden ? "Mostrar" : "Ocultar"}
-          aria-label={hidden ? "Mostrar" : "Ocultar"}
-          className="rounded p-0.5 text-[var(--color-muted)] hover:bg-[var(--color-champagne)] hover:text-[var(--color-ink)]"
+          aria-label={`${hidden ? "Mostrar" : "Ocultar"} ${label}`}
+          className={cn(
+            "rounded p-0.5 hover:bg-[var(--color-champagne)]",
+            studio ? "editor-visibility grid size-8 place-items-center text-[var(--shell-link)]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]",
+          )}
         >
-          {hidden ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
+          {hidden ? <EyeOff size={15} /> : <Eye size={15} />}
         </button>
+        {studio ? null : (
         <button
           type="button"
           onClick={(e) => {
@@ -871,6 +1081,7 @@ function BlockRow({
         >
           <Trash2 className="size-3" />
         </button>
+        )}
       </div>
     </div>
   );

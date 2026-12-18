@@ -7,6 +7,9 @@ import App from "@/App";
 import { AuthProvider } from "@/hooks/use-auth";
 
 import "./index.css";
+import "./styles/invitation-editor.css";
+import "./styles/project-home.css";
+import "./styles/project-sections.css";
 
 const queryClient = new QueryClient({
   defaultOptions: {

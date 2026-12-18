@@ -195,7 +195,7 @@ export function ScreenSettingsPanel({
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3 text-xs">
+      <div className="editor-screen-fields min-h-0 flex-1 space-y-5 overflow-y-auto p-3 text-xs">
         {screen ? (
           <>
             <label className="block space-y-1">
@@ -239,7 +239,7 @@ export function ScreenSettingsPanel({
                       "rounded-lg border px-2 py-1.5 text-left transition",
                       tx.type === opt.value
                         ? "border-[var(--color-gold)] bg-white shadow-sm"
-                        : "border-[var(--color-line)] bg-white/70 hover:bg-white",
+                        : "border-[var(--color-line)] bg-[var(--shell-field)] hover:bg-[var(--shell-fill)]",
                     )}
                   >
                     <span className="block font-semibold text-[var(--color-ink)]">{opt.label}</span>
@@ -279,7 +279,7 @@ export function ScreenSettingsPanel({
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
-                    className="h-8 w-10 cursor-pointer rounded border border-[var(--color-line)] bg-transparent p-0.5"
+                    className="editor-color-swatch h-8 w-10 cursor-pointer border border-[var(--color-line)] bg-transparent"
                     value={/^#[0-9A-Fa-f]{6}$/.test(overlay.color || "") ? overlay.color : "#000000"}
                     onChange={(e) => patch({ overlay: { ...overlay, color: e.target.value } })}
                   />
@@ -323,7 +323,7 @@ export function ScreenSettingsPanel({
               <div className="flex items-center gap-2">
                 <input
                   type="color"
-                  className="h-8 w-10 shrink-0 cursor-pointer rounded border border-[var(--color-line)] bg-transparent p-0.5"
+                  className="editor-color-swatch h-8 w-10 shrink-0 cursor-pointer border border-[var(--color-line)] bg-transparent"
                   value={/^#[0-9A-Fa-f]{6}$/.test(bg.color || "") ? bg.color : "#1A3328"}
                   onChange={(e) => patch({ background: { ...bg, color: e.target.value } })}
                 />
@@ -512,7 +512,7 @@ export function ScreenSettingsPanel({
               </label>
             </>
           ) : (
-            <div className="space-y-2 rounded-lg border border-[var(--color-line)] bg-white p-2">
+            <div className="editor-nest-card space-y-2 border border-[var(--color-line)] bg-white">
               <p className="font-medium text-[var(--color-muted)]">
                 Campos del formulario ({formFields.length})
               </p>

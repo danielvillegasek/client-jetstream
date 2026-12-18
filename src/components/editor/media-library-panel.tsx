@@ -204,7 +204,7 @@ export function MediaLibraryPanel({
                   >
                     <img src={thumb} alt="" className="size-full object-cover" />
                     {replaceMode ? (
-                      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-[var(--color-ink)]/75 py-1 text-[10px] font-semibold text-white opacity-0 transition group-hover:opacity-100">
+                      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/70 py-1 text-[10px] font-semibold text-white opacity-0 transition group-hover:opacity-100">
                         Usar esta
                       </span>
                     ) : null}
@@ -223,9 +223,9 @@ export function MediaLibraryPanel({
                   key={def.id}
                   type="button"
                   onClick={() => onAddElement(def)}
-                  className="flex flex-col items-start gap-1 rounded-xl border border-[var(--color-line)] bg-white p-2.5 text-left transition hover:border-[var(--color-gold)] hover:shadow-sm"
+                  className="editor-var-card flex flex-col items-start gap-1 border border-[var(--color-line)] bg-white text-left transition hover:border-[var(--color-gold)] hover:shadow-sm"
                 >
-                  <span className="flex size-8 items-center justify-center rounded-lg bg-[var(--color-champagne)] text-[var(--color-gold-deep)]">
+                  <span className="editor-icon-tile flex size-8 items-center justify-center bg-[var(--color-champagne)] text-[var(--color-gold-deep)]">
                     <i className="ri-shape-line" />
                   </span>
                   <span className="text-[11px] font-semibold text-[var(--color-ink)]">{def.label}</span>

@@ -65,6 +65,7 @@ import type {
   DeGuestUpdateInput,
   DeInviteComposeInput,
   DeInviteComposeResult,
+  DeProjectDashboard,
   DeProjectUpdateInput,
   DeSeatingLayout,
   DeSeatingPlan,
@@ -96,6 +97,8 @@ export type DeProject = {
   invite_message?: string | null;
   form_fields?: DeFormField[];
   thumbnail_media_pid?: string | null;
+  festivity?: string;
+  modules?: Record<string, boolean>;
 };
 
 export type DeTemplate = {
@@ -343,6 +346,12 @@ export const api = {
     return request<DeProject>(`/api/digital-events/projects/${encodeURIComponent(pid)}`);
   },
 
+  getProjectDashboard(pid: string): Promise<DeProjectDashboard> {
+    return request<DeProjectDashboard>(
+      `/api/digital-events/projects/${encodeURIComponent(pid)}/dashboard`,
+    );
+  },
+
   listTemplates(): Promise<TableIndex<DeTemplate>> {
     return requestTable<DeTemplate>("/api/digital-events/templates?page=1&per_page=100");
   },
@@ -356,6 +365,8 @@ export const api = {
     slug?: string;
     template_pid?: string | null;
     status?: string;
+    festivity?: string;
+    modules?: Record<string, boolean>;
   }): Promise<DeProject> {
     return request<DeProject>("/api/digital-events/projects", { method: "POST", body });
   },
@@ -374,10 +385,20 @@ export const api = {
     });
   },
 
-  listGuests(projectPid: string): Promise<TableIndex<DeGuest>> {
+  listGuests(projectPid: string, page = 1): Promise<TableIndex<DeGuest>> {
     return requestTable<DeGuest>(
-      `/api/digital-events/projects/${encodeURIComponent(projectPid)}/guests?page=1&per_page=100`,
+      `/api/digital-events/projects/${encodeURIComponent(projectPid)}/guests?page=${page}&per_page=100`,
     );
+  },
+
+  async allGuests(projectPid: string): Promise<DeGuest[]> {
+    const first = await api.listGuests(projectPid);
+    const rows = [...first.rows];
+    for (let page = 2; page <= first.total_pages; page++) {
+      const next = await api.listGuests(projectPid, page);
+      rows.push(...next.rows);
+    }
+    return rows;
   },
 
   createGuest(projectPid: string, body: DeGuestCreateInput): Promise<DeGuest> {
@@ -405,6 +426,12 @@ export const api = {
     return request<DeGuest>(
       `/api/digital-events/projects/${encodeURIComponent(projectPid)}/guests/${encodeURIComponent(pid)}/send`,
       { method: "POST", body: { channel } },
+    );
+  },
+
+  getPublicAlbum(token: string): Promise<{ album: DeAlbum; photos: DeAlbumPhoto[] }> {
+    return request<{ album: DeAlbum; photos: DeAlbumPhoto[] }>(
+      `/api/digital-events/public/album/${encodeURIComponent(token)}`,
     );
   },
 
@@ -462,6 +489,33 @@ export const api = {
   uploadMedia(file: File): Promise<MediaItem> {
     return uploadMultipart<MediaItem>("/api/media", file);
   },
+
+  searchSharedResources(q = "", page = 1, perPage = 36): Promise<SharedResourcePage> {
+    const query = new URLSearchParams();
+    if (q.trim()) query.set("q", q.trim());
+    query.set("page", String(page));
+    query.set("per_page", String(perPage));
+    return request<SharedResourcePage>(`/api/shared-resources?${query.toString()}`);
+  },
+};
+
+export type SharedResourcePage = {
+  rows: SharedResourceItem[];
+  page: number;
+  per_page: number;
+  total: number;
+};
+
+export type SharedResourceItem = {
+  pid: string;
+  title: string;
+  labels: string[];
+  kind: string;
+  published: boolean;
+  media_pid: string;
+  url: string;
+  thumb_url: string;
+  score: number;
 };
 
 export type MediaItem = {

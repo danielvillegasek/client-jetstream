@@ -54,7 +54,9 @@ export function TextFormatToolbar({
   onRemove,
 }: TextFormatToolbarProps) {
   const style: DeElementStyle = block.style ?? {};
+  const textBlock = isTextFormatBlock(block);
   const sizePx = useMemo(() => parsePx(style.fontSize), [style.fontSize]);
+  const widthPct = Math.max(20, Math.min(100, Math.round(parseFloat(String(style.maxWidth ?? "100")) || 100)));
   const bold = style.fontWeight === "700" || style.fontWeight === "bold";
   const italic = style.fontStyle === "italic";
   const underline = (style.textDecoration ?? "").includes("underline");
@@ -74,18 +76,20 @@ export function TextFormatToolbar({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--color-line)] bg-white px-2 py-1.5 shadow-[0_1px_0_rgba(61,47,92,0.04)]">
+    <div className="editor-type-bar" role="group" aria-label="Formato de texto">
+      {textBlock ? (
+        <>
       <input
         value={textValue}
         onChange={(e) => onTextChange(e.target.value)}
         placeholder="Editar texto…"
-        className="h-8 min-w-[10rem] flex-1 rounded-md border border-[var(--color-line)] bg-[var(--color-ivory)] px-2 text-xs outline-none focus:border-[var(--color-gold)] sm:max-w-[18rem]"
+        className="h-8 min-w-[10rem] flex-1 border border-[var(--color-line)] bg-[var(--color-ivory)] px-2 text-xs outline-none focus:border-[var(--color-gold)] sm:max-w-[18rem]"
       />
 
       <select
         value={style.fontFamily ?? ""}
         onChange={(e) => onStyleChange({ fontFamily: e.target.value })}
-        className="h-8 max-w-[9.5rem] rounded-md border border-[var(--color-line)] bg-white px-1.5 text-xs outline-none focus:border-[var(--color-gold)]"
+        className="h-8 max-w-[9.5rem] border border-[var(--color-line)] bg-white px-1.5 text-xs outline-none focus:border-[var(--color-gold)]"
         title="Fuente"
       >
         {FONTS.map((f) => (
@@ -94,16 +98,23 @@ export function TextFormatToolbar({
           </option>
         ))}
       </select>
+        </>
+      ) : (
+        <span className="px-1 text-xs font-semibold text-[var(--shell-ink)]">Bloque</span>
+      )}
 
-      <div className="inline-flex h-8 items-center rounded-md border border-[var(--color-line)] bg-white">
+      <div className="editor-type-group inline-flex h-8 items-center border border-[var(--color-line)] bg-white">
         <button
           type="button"
           className="px-2 text-sm font-semibold text-[var(--color-muted)] hover:bg-[var(--color-champagne)]"
-          onClick={() => onStyleChange({ fontSize: formatPx(sizePx - 2) })}
+          onClick={() => onStyleChange(textBlock
+            ? { fontSize: formatPx(sizePx - 2) }
+            : { maxWidth: `${Math.max(20, widthPct - 5)}%`, width: "100%" })}
           aria-label="Reducir tamaño"
         >
           −
         </button>
+        {textBlock ? (
         <select
           value={String(Math.round(sizePx))}
           onChange={(e) => onStyleChange({ fontSize: formatPx(Number(e.target.value)) })}
@@ -118,10 +129,15 @@ export function TextFormatToolbar({
             </option>
           ))}
         </select>
+        ) : (
+          <span className="w-[3.4rem] border-x border-[var(--color-line)] text-center text-xs tabular-nums">{widthPct}%</span>
+        )}
         <button
           type="button"
           className="px-2 text-sm font-semibold text-[var(--color-muted)] hover:bg-[var(--color-champagne)]"
-          onClick={() => onStyleChange({ fontSize: formatPx(sizePx + 2) })}
+          onClick={() => onStyleChange(textBlock
+            ? { fontSize: formatPx(sizePx + 2) }
+            : { maxWidth: `${Math.min(100, widthPct + 5)}%`, width: "100%" })}
           aria-label="Aumentar tamaño"
         >
           +
@@ -129,7 +145,7 @@ export function TextFormatToolbar({
       </div>
 
       <label
-        className="inline-flex h-8 items-center gap-1 rounded-md border border-[var(--color-line)] bg-white px-1.5"
+        className="inline-flex h-8 items-center gap-1 border border-[var(--color-line)] bg-white px-1.5"
         title="Color de texto"
       >
         <span className="text-xs font-bold text-[var(--color-ink)]">A</span>
@@ -141,7 +157,8 @@ export function TextFormatToolbar({
         />
       </label>
 
-      <div className="inline-flex h-8 items-center rounded-md border border-[var(--color-line)] bg-white p-0.5">
+      {textBlock && (
+      <div className="editor-type-group inline-flex h-8 items-center border border-[var(--color-line)] bg-white">
         <ToggleBtn
           active={bold}
           title="Negrita"
@@ -167,8 +184,9 @@ export function TextFormatToolbar({
           <Strikethrough className="size-3.5" />
         </ToggleBtn>
       </div>
+      )}
 
-      <div className="inline-flex h-8 items-center rounded-md border border-[var(--color-line)] bg-white p-0.5">
+      <div className="editor-type-group inline-flex h-8 items-center border border-[var(--color-line)] bg-white">
         {(
           [
             ["left", AlignLeft, "Izquierda"],
@@ -193,7 +211,7 @@ export function TextFormatToolbar({
             type="button"
             title="Duplicar"
             onClick={onDuplicate}
-            className="rounded-md px-2 py-1 text-[var(--color-muted)] hover:bg-[var(--color-champagne)] hover:text-[var(--color-ink)]"
+            className="px-2 py-1 text-[var(--color-muted)] hover:bg-[var(--color-champagne)] hover:text-[var(--color-ink)]"
           >
             <i className="ri-file-copy-line text-sm" />
           </button>
@@ -203,7 +221,7 @@ export function TextFormatToolbar({
             type="button"
             title="Eliminar"
             onClick={onRemove}
-            className="rounded-md px-2 py-1 text-[var(--color-coral)] hover:bg-[var(--color-coral)]/10"
+            className="px-2 py-1 text-[var(--color-coral)] hover:bg-[var(--color-coral)]/10"
           >
             <i className="ri-delete-bin-line text-sm" />
           </button>
@@ -231,7 +249,7 @@ function ToggleBtn({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "flex size-7 items-center justify-center rounded-md transition",
+        "flex size-7 items-center justify-center transition",
         active
           ? "bg-[var(--color-gold)] text-white"
           : "text-[var(--color-ink)] hover:bg-[var(--color-champagne)]",
